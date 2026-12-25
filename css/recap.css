@@ -1,0 +1,373 @@
+/* ==========================================================================
+   Recap: сцена-сторис, прогресс, навигация, базовая типографика слайдов
+   ========================================================================== */
+
+.recap {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 18px 10px;
+  background:
+    radial-gradient(1100px 720px at 50% -10%, #101024 0%, transparent 62%),
+    radial-gradient(900px 600px at 50% 115%, #160a16 0%, transparent 60%),
+    #06060b;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 80;
+  pointer-events: none;
+}
+
+.stage {
+  --c1: #25f4ee;
+  --c2: #fe2c55;
+  --c1-soft: rgba(37, 244, 238, 0.3);
+  --c2-soft: rgba(254, 44, 85, 0.28);
+  --mx: 50%;
+  --my: 30%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 472px);
+  height: min(calc(100% - 36px), 846px);
+  border-radius: 36px;
+  overflow: hidden;
+  isolation: isolate;
+  background: #0a0a13;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    0 50px 120px -30px rgba(0, 0, 0, 0.95),
+    0 0 90px -40px var(--c1),
+    0 0 90px -40px var(--c2);
+  outline: none;
+}
+
+.stage-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 52% at 50% -6%, var(--c1-soft) 0%, transparent 62%),
+    radial-gradient(100% 48% at 50% 106%, var(--c2-soft) 0%, transparent 64%),
+    radial-gradient(70% 38% at 100% 42%, var(--c2-soft) 0%, transparent 70%),
+    linear-gradient(180deg, #0c0c18 0%, #08080f 55%, #0a0810 100%);
+  transition: background 0.5s ease;
+}
+
+.stage-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 72%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 72%, transparent 100%);
+  opacity: 0.7;
+}
+
+.stage-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(60% 40% at var(--mx) var(--my), rgba(255, 255, 255, 0.08), transparent 70%);
+  transition: background 0.2s linear;
+}
+
+.recap-top,
+.slides,
+.recap-controls {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- Верхняя панель recap ---------- */
+
+.recap-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 4px;
+}
+
+.segments {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.seg {
+  flex: 1;
+  min-width: 0;
+  height: 18px;
+  padding: 7px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.seg i {
+  display: block;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.seg:hover i {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.seg.done i {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.seg.active i {
+  background: linear-gradient(90deg, var(--c1), var(--c2));
+  box-shadow: 0 0 12px -2px var(--c2);
+}
+
+.icon-btn {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.icon-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.icon-btn:active {
+  transform: scale(0.93);
+}
+
+/* ---------- Область слайдов ---------- */
+
+.slides {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 22px 4px;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+.slides::-webkit-scrollbar {
+  display: none;
+}
+
+.slide {
+  display: flex;
+  min-height: 100%;
+}
+
+.slide--from-right {
+  animation: slideInR 0.45s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.slide--from-left {
+  animation: slideInL 0.45s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.slide-inner {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 10px 2px 8px;
+}
+
+/* Псевдо-распорки центрируют основной контент по вертикали, а сноска остаётся внизу */
+.slide-inner::before,
+.slide-inner::after {
+  content: '';
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.slide-inner > .footnote {
+  order: 10;
+  flex: none;
+  margin-top: 0;
+  padding-top: 14px;
+}
+
+.slide-inner--center {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+/* ---------- Базовая типографика слайдов ---------- */
+
+.slide-inner .eyebrow {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+}
+
+.slide-inner .eyebrow::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  box-shadow: 0 0 10px var(--c1);
+}
+
+.slide-inner--center .eyebrow {
+  align-self: center;
+}
+
+.slide-title {
+  margin: 14px 0 16px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(22px, 6.8vw, 30px);
+  line-height: 1.14;
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+}
+
+.grad {
+  background: linear-gradient(100deg, var(--c1), var(--c2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lead {
+  margin: -6px 0 14px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.64);
+}
+
+.footnote {
+  padding-top: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Нижняя навигация ---------- */
+
+.recap-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px 16px;
+}
+
+.nav-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.2s ease, opacity 0.2s ease, transform 0.15s ease, box-shadow 0.25s ease;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nav-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.nav-btn:active:not(:disabled) {
+  transform: scale(0.93);
+}
+
+.nav-btn--next {
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  color: #06060b;
+  border-color: transparent;
+  box-shadow: 0 10px 26px -10px var(--c2);
+}
+
+.nav-btn--next:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  filter: brightness(1.08);
+}
+
+.nav-btn:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.nav-btn--next:disabled {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.5);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+}
+
+.counter {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.42);
+  text-align: center;
+}
+
+.recap-hint kbd {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.75);
+}

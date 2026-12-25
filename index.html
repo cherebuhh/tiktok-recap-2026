@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>TikTok Recap 2026 — твои итоги года в TikTok</title>
+  <meta name="description" content="Загрузи экспорт данных TikTok (JSON или ZIP) и получи красивый recap за 2026 год: сколько видео в ленте, любимые авторы, пересмотры, темы, поиски и твой тип зрителя. Всё считается прямо в браузере — файлы никуда не отправляются.">
+  <meta name="theme-color" content="#06060b">
+  <meta name="color-scheme" content="dark">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="TikTok Recap 2026 — твои итоги года">
+  <meta property="og:description" content="Загрузи свой экспорт TikTok и узнай, каким был твой 2026 год в ленте. Приватно: файлы не уходят в сеть.">
+  <meta property="og:url" content="https://cherebuhh.github.io/tiktok-recap-2026/">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/manrope-cyr.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/unbounded-cyr.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/landing.css">
+  <link rel="stylesheet" href="css/recap.css">
+  <link rel="stylesheet" href="css/recap-slides.css">
+  <link rel="stylesheet" href="css/recap-slides2.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body data-screen="landing">
+
+  <!-- Фоновые декорации лендинга -->
+  <div class="bg-decor" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <div class="bg-blob bg-blob--a"></div>
+    <div class="bg-blob bg-blob--b"></div>
+    <div class="bg-blob bg-blob--c"></div>
+  </div>
+
+  <!-- Верхняя панель -->
+  <header id="topbar" class="topbar">
+    <a class="brand" href="./" aria-label="Recap 2026 — на главную">
+      <span class="brand-mark" aria-hidden="true">R</span>
+      <span class="brand-text">Recap<em>2026</em></span>
+    </a>
+    <nav class="topnav" aria-label="Навигация по сайту">
+      <a href="#features">Что внутри</a>
+      <a href="#how">Как получить данные</a>
+      <a class="topnav-gh" href="https://github.com/cherebuhh/tiktok-recap-2026" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <!-- Лендинг -->
+  <main id="landing" class="landing">
+
+    <div id="errorBox" class="error-box" role="alert" hidden>
+      <div class="error-ico" aria-hidden="true">⚠️</div>
+      <div class="error-body">
+        <p class="error-title">Не получилось собрать recap</p>
+        <p id="errorText" class="error-text"></p>
+      </div>
+      <button id="errorClose" type="button" class="error-close" aria-label="Закрыть сообщение об ошибке">✕</button>
+    </div>
+
+    <!-- Hero -->
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <p class="hero-badge reveal" style="--i:0"><span class="pulse-dot" aria-hidden="true"></span> Приватно · без серверов · бесплатно</p>
+        <h1 id="heroTitle" class="hero-title reveal" style="--i:1">Твой TikTok.<br><span class="grad-text">Твой 2026.</span></h1>
+        <p class="hero-lead reveal" style="--i:2">Загрузи экспорт данных из TikTok — и получи красивую историю о своём годе: сколько видео в ленте, любимые авторы, пересмотры до дыр, темы, поиски, комментарии и твой тип зрителя.</p>
+
+        <div class="hero-actions reveal" style="--i:3">
+          <button id="pickBtn" type="button" class="btn btn-primary btn-lg"><span aria-hidden="true">📂</span> Загрузить данные</button>
+          <button id="demoBtn" type="button" class="btn btn-ghost btn-lg">Посмотреть на демо</button>
+        </div>
+
+        <div id="dropzone" class="dropzone reveal" style="--i:4" role="button" tabindex="0" aria-label="Выбрать файлы экспорта TikTok: ZIP-архив или JSON-файлы">
+          <div class="dz-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>
+          </div>
+          <div class="dz-text">
+            <p class="dz-title">Перетащи сюда ZIP или JSON из TikTok <span>— или нажми, чтобы выбрать</span></p>
+            <p class="dz-sub">Можно сразу несколько файлов: <code>video_browsing_history.json</code>, <code>user_data.json</code> и другие</p>
+          </div>
+        </div>
+
+        <ul class="hero-points reveal" style="--i:5">
+          <li>
+            <span class="hp-ico" aria-hidden="true">🔒</span>
+            <div><b>Файлы не уходят в сеть</b><span>Разбор и подсчёт — только в твоём браузере. Никаких загрузок на сервер.</span></div>
+          </li>
+          <li>
+            <span class="hp-ico" aria-hidden="true">📱</span>
+            <div><b>История как в сторис</b><span>Листай слайды клавишами, свайпом или кнопками. В конце — карточка для сторис.</span></div>
+          </li>
+          <li>
+            <span class="hp-ico" aria-hidden="true">⚡</span>
+            <div><b>Без регистрации</b><span>Ничего не нужно устанавливать и вводить. Открыл — загрузил — смотришь.</span></div>
+          </li>
+        </ul>
+      </div>
+
+      <div class="hero-visual" aria-hidden="true">
+        <div class="halo halo--a"></div>
+        <div class="halo halo--b"></div>
+
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="pm-top"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div>
+            <p class="pm-kicker">Персональный recap</p>
+            <div class="pm-year"><span>20</span><span>26</span></div>
+            <p class="pm-title">Твой год в TikTok</p>
+            <div class="pm-num">4 631</div>
+            <p class="pm-sub">видео в ленте</p>
+            <div class="pm-stats">
+              <div><b>320</b><span>дней с лентой</span></div>
+              <div><b>≈ 47 ч</b><span>у экрана</span></div>
+            </div>
+            <div class="pm-bars">
+              <i style="--h:36%"></i><i style="--h:31%"></i><i style="--h:44%"></i><i style="--h:39%"></i>
+              <i style="--h:52%"></i><i style="--h:45%"></i><i style="--h:35%"></i><i style="--h:41%"></i>
+              <i style="--h:49%"></i><i style="--h:33%"></i><i style="--h:42%"></i><i style="--h:62%" class="peak"></i>
+            </div>
+            <div class="pm-pill"><span>🔍</span> Искатель ответов</div>
+          </div>
+        </div>
+
+        <div class="float-card fc-1">
+          <span class="fc-emoji">🔥</span>
+          <div><b>19 дней</b><small>серия подряд</small></div>
+        </div>
+        <div class="float-card fc-2">
+          <span class="fc-emoji">🌙</span>
+          <div><b>26%</b><small>просмотров ночью</small></div>
+        </div>
+        <div class="float-card fc-3">
+          <span class="fc-emoji">❤️</span>
+          <div><b>429</b><small>лайков за год</small></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Что внутри -->
+    <section id="features" class="section" aria-labelledby="featuresTitle">
+      <div class="section-head">
+        <p class="eyebrow">Что внутри</p>
+        <h2 id="featuresTitle" class="section-title">Не просто цифры, а <span class="grad-text">твой год</span></h2>
+        <p class="section-lead">Recap собирается из твоих реальных данных: истории просмотров, лайков, избранного, поисков, комментариев и пересылок. Чем полнее экспорт — тем больше слайдов.</p>
+      </div>
+      <div class="features-grid">
+        <article class="feature-card">
+          <span class="feature-ico">📊</span>
+          <h3>Главная цифра</h3>
+          <p>Сколько видео в ленте за год, в сколько дней ты заглядывал в TikTok и сколько примерно часов провёл у экрана.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-ico">👑</span>
+          <h3>Любимые авторы</h3>
+          <p>Топ-5 аккаунтов, которым ты чаще всего отдавал внимание, и доля любимого автора в твоей ленте.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-ico">🔁</span>
+          <h3>Пересмотры и темы</h3>
+          <p>Ролики, которые ты пересматривал чаще всего, главные категории и хэштеги твоего года.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-ico">🕐</span>
+          <h3>Час пик и ритм</h3>
+          <p>Во сколько лента открывается чаще всего, любимый день недели, доля ночных и вечерних просмотров.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-ico">🔍</span>
+          <h3>Поиски и комментарии</h3>
+          <p>Самые частые запросы, любимые эмодзи, самый длинный комментарий и рекорд по пересылкам друзьям.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-ico">🎭</span>
+          <h3>Твой тип зрителя</h3>
+          <p>От «Ночного скроллера» до «Искателя ответов» — архетип по твоим привычкам и карточка для сторис.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Как получить данные -->
+    <section id="how" class="section" aria-labelledby="howTitle">
+      <div class="section-head">
+        <p class="eyebrow">Инструкция</p>
+        <h2 id="howTitle" class="section-title">Как получить <span class="grad-text">свои данные</span></h2>
+        <p class="section-lead">Это занимает пару минут в самом TikTok. Нужен формат <b>JSON</b> — не TXT.</p>
+      </div>
+      <ol class="steps">
+        <li class="step-card">
+          <span class="step-num">01</span>
+          <h3>Открой настройки</h3>
+          <p>В TikTok нажми <b>«Профиль» → «Меню» (☰) → «Настройки и конфиденциальность» → «Аккаунт» → «Скачать ваши данные»</b>. В веб-версии: «Профиль» → «Настройки» → «Скачать ваши данные».</p>
+        </li>
+        <li class="step-card">
+          <span class="step-num">02</span>
+          <h3>Выбери JSON и запроси</h3>
+          <p>Отметь формат <b>JSON</b> (не TXT) и подтверди запрос. TikTok пришлёт ссылку на архив — обычно через несколько минут, иногда это занимает пару дней.</p>
+        </li>
+        <li class="step-card">
+          <span class="step-num">03</span>
+          <h3>Загрузи архив сюда</h3>
+          <p>Скачай ZIP и перетащи его в окно выше. Можно и распаковать: подойдут <code>video_browsing_history.json</code>, <code>user_data.json</code>, <code>user_data_tiktok.json</code> и другие JSON-файлы экспорта.</p>
+        </li>
+      </ol>
+      <div class="note-card">
+        <span class="note-ico" aria-hidden="true">💡</span>
+        <div>
+          <b>Если пришёл TXT — это не то, что нужно.</b>
+          <p>TikTok предлагает два формата выгрузки. TXT — просто текстовый список, в нём нет структуры для точного подсчёта. Запроси данные ещё раз и выбери JSON. Файлы, которые ты загружаешь сюда, никуда не отправляются: их читает только твой браузер.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Подвал -->
+  <footer id="siteFooter" class="site-footer">
+    <div class="footer-brand">
+      <span class="brand-mark brand-mark--sm" aria-hidden="true">R</span>
+      <span>Recap 2026</span>
+    </div>
+    <p class="footer-note">Неофициальный проект. Не связан с TikTok, ByteDance и их партнёрами. TikTok — товарный знак ByteDance Ltd.</p>
+    <p class="footer-note footer-note--muted">Данные обрабатываются локально в твоём браузере и не покидают устройство. <a href="https://github.com/cherebuhh/tiktok-recap-2026" target="_blank" rel="noopener noreferrer">Исходный код на GitHub <span aria-hidden="true">↗</span></a></p>
+  </footer>
+
+  <!-- Recap (сторис) -->
+  <section id="recap" class="recap" aria-label="TikTok Recap" hidden>
+    <canvas id="confetti" class="confetti" aria-hidden="true"></canvas>
+    <div id="stage" class="stage">
+      <div class="stage-bg" aria-hidden="true"></div>
+      <div class="recap-top">
+        <button id="closeBtn" type="button" class="icon-btn" aria-label="Закрыть recap и вернуться на главную" title="Закрыть (Esc)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <div id="segments" class="segments" role="group" aria-label="Прогресс по слайдам"></div>
+        <button id="restartBtn" type="button" class="icon-btn" aria-label="Начать recap заново" title="Начать заново">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+      </div>
+      <div id="slides" class="slides" aria-live="polite"></div>
+      <div class="recap-controls">
+        <button id="prevBtn" type="button" class="nav-btn" aria-label="Предыдущий слайд">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <span id="counter" class="counter" aria-hidden="true">1 / 1</span>
+        <button id="nextBtn" type="button" class="nav-btn nav-btn--next" aria-label="Следующий слайд">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+    </div>
+    <p class="recap-hint">Листай стрелками <kbd>←</kbd> <kbd>→</kbd> или свайпом · <kbd>Esc</kbd> — выйти</p>
+  </section>
+
+  <!-- Загрузка -->
+  <section id="loader" class="loader" aria-live="polite" hidden>
+    <div class="loader-card">
+      <div class="loader-rings" aria-hidden="true"><i></i><i></i><i></i></div>
+      <p id="loaderText" class="loader-text">Читаем файлы…</p>
+      <p class="loader-sub">Всё происходит локально в твоём браузере</p>
+    </div>
+  </section>
+
+  <!-- Тост -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Скрытый input для выбора файлов -->
+  <input id="fileInput" type="file" accept=".zip,.json,application/json,application/zip,application/x-zip-compressed" multiple hidden>
+
+  <noscript>
+    <div class="noscript">Для работы Recap 2026 нужен JavaScript — включи его в настройках браузера.</div>
+  </noscript>
+</body>
+</html>

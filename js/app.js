@@ -1,0 +1,474 @@
+// Точка входа: лендинг, загрузка файлов, просмотр recap.
+
+import { parseExport, datasetSummary } from './parser.js';
+import { readZip } from './zip.js';
+import { computeStats, availableYears } from './stats.js';
+import { buildSlides } from './slides.js';
+import { buildDemoFiles } from './demo.js';
+import { createConfetti } from './confetti.js';
+import { downloadShareCard, shareRecap } from './share.js';
+import { fmtNum } from './format.js';
+
+const SITE_URL = 'https://cherebuhh.github.io/tiktok-recap-2026/';
+const $ = (id) => document.getElementById(id);
+const MAX_JSON_BYTES = 150 * 1024 * 1024;
+
+class UserError extends Error {}
+
+const state = {
+  slides: [],
+  index: 0,
+  stats: null,
+  meta: { demo: false, username: '' },
+  busy: false,
+};
+
+let toastTimer = 0;
+let confettiTimer = 0;
+let confetti = null;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+function hexToRgba(hex, a) {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  if (!m) return `rgba(255,255,255,${a})`;
+  return `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${a})`;
+}
+
+// ---------- Экраны и оверлеи ----------
+
+function showScreen(name) {
+  document.body.dataset.screen = name;
+  document.documentElement.classList.toggle('is-recap', name === 'recap');
+  $('landing').hidden = name !== 'landing';
+  $('recap').hidden = name !== 'recap';
+  $('loader').hidden = name !== 'loading';
+  $('topbar').hidden = name !== 'landing';
+  $('siteFooter').hidden = name !== 'landing';
+  if (name !== 'recap') {
+    if (confetti) confetti.clear();
+    clearTimeout(confettiTimer);
+  }
+}
+
+function setLoaderText(text) {
+  const el = $('loaderText');
+  if (el) el.textContent = text;
+}
+
+function showError(message) {
+  const box = $('errorBox');
+  $('errorText').textContent = message;
+  box.hidden = false;
+  box.classList.remove('shake');
+  // перезапуск анимации
+  void box.offsetWidth;
+  box.classList.add('shake');
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function clearError() {
+  $('errorBox').hidden = true;
+}
+
+function toast(message, ms = 3400) {
+  const el = $('toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// ---------- Загрузка и разбор файлов ----------
+
+function friendlyReadError(err) {
+  return (err && err.message) || 'не удалось прочитать файл';
+}
+
+async function handleFiles(fileList) {
+  const files = [...(fileList || [])];
+  if (!files.length || state.busy) return;
+  state.busy = true;
+  clearError();
+  showScreen('loading');
+  setLoaderText('Читаем файлы…');
+  await nextPaint();
+  const started = performance.now();
+
+  const inputs = [];
+  const notes = [];
+  try {
+    for (const file of files) {
+      const name = file.name || 'file';
+      const lower = name.toLowerCase();
+      if (lower.endsWith('.zip')) {
+        setLoaderText('Распаковываем архив…');
+        await nextPaint();
+        try {
+          const buf = await file.arrayBuffer();
+          const zf = await readZip(buf);
+          inputs.push(...zf);
+        } catch (err) {
+          notes.push(`${name}: ${friendlyReadError(err)}`);
+        }
+      } else if (lower.endsWith('.json')) {
+        if (file.size > MAX_JSON_BYTES) {
+          notes.push(`${name}: файл больше 150 МБ — пропущен`);
+          continue;
+        }
+        inputs.push({ name, text: await file.text() });
+      } else if (lower.endsWith('.txt')) {
+        notes.push(`${name}: TXT не поддерживается — нужен экспорт в формате JSON`);
+      } else {
+        notes.push(`${name}: поддерживаются только .json и .zip`);
+      }
+    }
+
+    if (!inputs.length) {
+      const detail = notes.slice(0, 3).join('\n');
+      throw new UserError(
+        detail
+          ? `Не удалось прочитать файлы.\n${detail}`
+          : 'Выбери JSON-файл или ZIP-архив с экспортом данных TikTok.',
+      );
+    }
+
+    setLoaderText('Считаем просмотры…');
+    await nextPaint();
+    const ds = parseExport(inputs);
+    const summary = datasetSummary(ds);
+
+    if (!ds.watches.length) {
+      let msg = 'В этих файлах не нашлось истории просмотров TikTok.';
+      if (ds.problems.length) msg += `\nНе удалось прочитать: ${ds.problems.slice(0, 2).join('; ')}.`;
+      msg += '\nНужен экспорт в формате JSON: video_browsing_history.json, user_data_tiktok.json или весь архив целиком.';
+      if (summary.likes || summary.searches) {
+        msg += ' Лайки и поиски нашлись, но для recap нужна именно история просмотров.';
+      }
+      throw new UserError(msg);
+    }
+
+    setLoaderText('Собираем recap…');
+    await nextPaint();
+    const years = availableYears(ds);
+    const year = years.includes(2026) ? 2026 : years[0];
+    const stats = computeStats(ds, year);
+    if (!stats) throw new UserError('Не получилось посчитать статистику за выбранный год.');
+
+    await sleep(Math.max(0, 550 - (performance.now() - started)));
+    openRecap({ stats, demo: false, username: ds.username || '' });
+    if (year !== 2026) {
+      toast(`В данных нет 2026 года — показываем recap за ${year} год`, 6000);
+    } else if (notes.length) {
+      toast(notes[0], 5000);
+    }
+  } catch (err) {
+    console.error(err);
+    showScreen('landing');
+    showError(err instanceof UserError ? err.message : 'Что-то пошло не так при чтении файлов. Попробуй ещё раз или загрузи другой файл.');
+  } finally {
+    state.busy = false;
+  }
+}
+
+async function runDemo() {
+  if (state.busy) return;
+  state.busy = true;
+  clearError();
+  showScreen('loading');
+  setLoaderText('Генерируем демо-данные…');
+  await nextPaint();
+  const started = performance.now();
+  try {
+    const files = buildDemoFiles();
+    setLoaderText('Считаем просмотры…');
+    await nextPaint();
+    const ds = parseExport(files);
+    const stats = computeStats(ds, 2026);
+    if (!stats) throw new Error('demo stats are empty');
+    await sleep(Math.max(0, 500 - (performance.now() - started)));
+    openRecap({ stats, demo: true, username: ds.username || '' });
+  } catch (err) {
+    console.error(err);
+    showScreen('landing');
+    showError('Не получилось запустить демо. Обнови страницу и попробуй ещё раз.');
+  } finally {
+    state.busy = false;
+  }
+}
+
+// ---------- Recap ----------
+
+function cardOpts() {
+  return { username: state.meta.username, siteUrl: SITE_URL, demo: state.meta.demo };
+}
+
+function buildSegments() {
+  const host = $('segments');
+  host.innerHTML = state.slides
+    .map(
+      (s, i) =>
+        `<button class="seg" type="button" data-index="${i}" aria-label="Слайд ${i + 1} из ${state.slides.length}: ${s.id}"><i></i></button>`,
+    )
+    .join('');
+}
+
+function updateSegments() {
+  const segs = $('segments').children;
+  for (let i = 0; i < segs.length; i++) {
+    segs[i].classList.toggle('done', i < state.index);
+    segs[i].classList.toggle('active', i === state.index);
+    if (i === state.index) segs[i].setAttribute('aria-current', 'step');
+    else segs[i].removeAttribute('aria-current');
+  }
+}
+
+function animateCounters(root) {
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  root.querySelectorAll('.count[data-count]').forEach((el) => {
+    const target = Number(el.dataset.count) || 0;
+    if (reduced || target <= 0) {
+      el.textContent = fmtNum(target);
+      return;
+    }
+    const dur = 1200;
+    const delay = 260;
+    const start = performance.now() + delay;
+    const tick = (now) => {
+      const t = Math.min(1, Math.max(0, (now - start) / dur));
+      const eased = 1 - Math.pow(1 - t, 4);
+      el.textContent = fmtNum(target * eased);
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+function renderSlide(index, dir = 1) {
+  const slide = state.slides[index];
+  if (!slide) return;
+  const host = $('slides');
+  host.innerHTML = '';
+  const el = document.createElement('article');
+  el.className = `slide slide--${slide.id} ${dir >= 0 ? 'slide--from-right' : 'slide--from-left'}`;
+  el.dataset.id = slide.id;
+  el.setAttribute('aria-label', `Слайд ${index + 1} из ${state.slides.length}`);
+  el.innerHTML = slide.html;
+  host.appendChild(el);
+
+  const stage = $('stage');
+  stage.style.setProperty('--c1', slide.accent[0]);
+  stage.style.setProperty('--c2', slide.accent[1]);
+  stage.style.setProperty('--c1-soft', hexToRgba(slide.accent[0], 0.38));
+  stage.style.setProperty('--c2-soft', hexToRgba(slide.accent[1], 0.34));
+
+  $('counter').textContent = `${index + 1} / ${state.slides.length}`;
+  $('prevBtn').disabled = index === 0;
+  $('nextBtn').disabled = index === state.slides.length - 1;
+  updateSegments();
+  animateCounters(el);
+
+  clearTimeout(confettiTimer);
+  if (slide.confetti && confetti) {
+    confettiTimer = setTimeout(() => confetti.burst({ count: slide.confetti }), slide.id === 'final' ? 650 : 420);
+  }
+}
+
+function goTo(index) {
+  if (index < 0 || index >= state.slides.length || index === state.index) return;
+  const dir = index > state.index ? 1 : -1;
+  state.index = index;
+  renderSlide(index, dir);
+}
+
+function openRecap({ stats, demo, username }) {
+  state.stats = stats;
+  state.meta = { demo: !!demo, username: username || '' };
+  state.slides = buildSlides(stats, { demo: !!demo, username: state.meta.username });
+  state.index = 0;
+  buildSegments();
+  showScreen('recap');
+  renderSlide(0, 1);
+  if (!$('stage').hasAttribute('tabindex')) $('stage').setAttribute('tabindex', '-1');
+  $('stage').focus({ preventScroll: true });
+}
+
+function closeRecap() {
+  if (document.body.dataset.screen !== 'recap') return;
+  showScreen('landing');
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+// ---------- События ----------
+
+function init() {
+  confetti = createConfetti($('confetti'));
+  showScreen('landing');
+
+  const fileInput = $('fileInput');
+  const pickFile = () => fileInput.click();
+
+  $('pickBtn').addEventListener('click', pickFile);
+  $('dropzone').addEventListener('click', pickFile);
+  $('dropzone').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      pickFile();
+    }
+  });
+  $('demoBtn').addEventListener('click', runDemo);
+  $('errorClose').addEventListener('click', clearError);
+
+  fileInput.addEventListener('change', () => {
+    const files = [...fileInput.files];
+    fileInput.value = '';
+    if (files.length) handleFiles(files);
+  });
+
+  // Drag & drop в любом месте страницы
+  const hasFiles = (e) => !!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files'));
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    document.body.classList.add('is-dragging');
+  });
+  window.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) document.body.classList.remove('is-dragging');
+  });
+  window.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove('is-dragging');
+    if (e.dataTransfer.files && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  });
+
+  // Навигация по слайдам
+  $('nextBtn').addEventListener('click', () => goTo(state.index + 1));
+  $('prevBtn').addEventListener('click', () => goTo(state.index - 1));
+  $('closeBtn').addEventListener('click', closeRecap);
+  $('restartBtn').addEventListener('click', () => {
+    if (state.index === 0) return;
+    goTo(0);
+  });
+  $('segments').addEventListener('click', (e) => {
+    const seg = e.target.closest('.seg');
+    if (!seg) return;
+    goTo(Number(seg.dataset.index));
+  });
+
+  // Кнопки на слайдах
+  $('slides').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn || !state.stats) return;
+    const action = btn.dataset.action;
+    if (action === 'card') {
+      if (btn.disabled) return;
+      const original = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = 'Рисуем карточку…';
+      try {
+        await downloadShareCard(state.stats, cardOpts());
+        toast('Карточка сохранена 📸');
+      } catch (err) {
+        console.error(err);
+        toast('Не получилось создать карточку 😔');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = original;
+      }
+    } else if (action === 'share') {
+      const res = await shareRecap(state.stats, cardOpts());
+      if (res === 'copied') toast('Карточка сохранена, а ссылка — скопирована 🔗');
+      else if (res === 'downloaded') toast('Карточка сохранена 📸');
+    } else if (action === 'restart') {
+      goTo(0);
+    } else if (action === 'upload') {
+      closeRecap();
+      pickFile();
+    }
+  });
+
+  // Клавиатура
+  window.addEventListener('keydown', (e) => {
+    if (document.body.dataset.screen !== 'recap') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName ? e.target.tagName : '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+      e.preventDefault();
+      goTo(state.index + 1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault();
+      goTo(state.index - 1);
+    } else if (e.key === ' ' || e.key === 'Spacebar') {
+      if (tag === 'button' || tag === 'a') return;
+      e.preventDefault();
+      goTo(state.index + 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      goTo(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      goTo(state.slides.length - 1);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeRecap();
+    }
+  });
+
+  // Свайпы
+  let touch = null;
+  const slidesEl = $('slides');
+  slidesEl.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length !== 1) {
+        touch = null;
+        return;
+      }
+      const t = e.touches[0];
+      touch = { x: t.clientX, y: t.clientY, time: performance.now() };
+    },
+    { passive: true },
+  );
+  slidesEl.addEventListener(
+    'touchend',
+    (e) => {
+      if (!touch) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - touch.x;
+      const dy = t.clientY - touch.y;
+      const elapsed = performance.now() - touch.time;
+      touch = null;
+      if (elapsed > 900) return;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        if (dx < 0) goTo(state.index + 1);
+        else goTo(state.index - 1);
+      }
+    },
+    { passive: true },
+  );
+
+  // Мягкое свечение, следующее за курсором (только мышь)
+  const stage = $('stage');
+  stage.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const r = stage.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    stage.style.setProperty('--mx', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+    stage.style.setProperty('--my', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+  });
+}
+
+init();
