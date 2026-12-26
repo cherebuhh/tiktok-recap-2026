@@ -21,7 +21,8 @@ test('music: у каждого слайда есть свой трек', () => {
   const ids = new Set(slides.map((s) => s.id));
   assert.ok(ids.size >= 10, 'в демо должно быть много слайдов');
   // пресеты есть и для всех возможных id, даже если слайд пропущен в конкретных данных
-  assert.ok(hasTrack('searches') && hasTrack('comments') && hasTrack('shares'));
+  assert.ok(hasTrack('searches') && hasTrack('comments'));
+  assert.equal(hasTrack('shares'), false, 'слайд пересылок убран');
   assert.equal(hasTrack('nope'), false);
 });
 
@@ -78,4 +79,47 @@ test('slides: без ссылки на видео карточка остаёт�
   assert.equal(firstlast.html.includes('data-action="play-video"'), false);
   assert.ok(firstlast.html.includes('tl-media--empty'));
   for (const slide of slides) assert.ok(hasTrack(slide.id));
+});
+
+test('реальный экспорт: ссылки tiktokv.com не теряются, пересмотры с превью, слайда пересылок нет', () => {
+  const link = (id) => `https://www.tiktokv.com/share/video/${id}/`;
+  const ds = parseExport([
+    {
+      name: 'user_data_tiktok.json',
+      text: JSON.stringify({
+        'Your Activity': {
+          'Watch History': {
+            VideoList: [
+              { Date: '2026-01-01 10:00:00', Link: link('7000000000000000001') },
+              { Date: '2026-01-02 10:00:00', Link: link('7000000000000000001') },
+              { Date: '2026-01-03 10:00:00', Link: link('7000000000000000001') },
+              { Date: '2026-01-04 10:00:00', Link: link('7000000000000000002') },
+            ],
+          },
+          'Share History': {
+            ShareHistoryList: [
+              { Date: '2026-01-02 12:00:00', SharedContent: 'share_video', Link: link('7000000000000000001'), Method: 'chat_head' },
+            ],
+          },
+        },
+      }),
+    },
+  ]);
+  const stats = computeStats(ds, 2026);
+  assert.equal(stats.total, 4);
+  assert.equal(stats.firstWatch.link, link('7000000000000000001'));
+  assert.equal(stats.lastWatch.link, link('7000000000000000002'));
+  assert.equal(stats.rewatched.length, 1);
+  assert.equal(stats.rewatched[0].count, 3);
+
+  const slides = buildSlides(stats, { demo: false, username: '' });
+  const byId = Object.fromEntries(slides.map((s) => [s.id, s]));
+  assert.ok(byId.firstlast.html.includes('data-action="play-video"'));
+  assert.ok(byId.firstlast.html.includes('tiktokv.com/share/video/'));
+  assert.ok(byId.firstlast.html.includes('data-tl-author'), 'слот автора есть даже без данных из экспорта');
+  assert.ok(byId.rewatched, 'слайд пересмотров на месте');
+  assert.ok(byId.rewatched.html.includes('data-action="play-video"'));
+  assert.ok(byId.rewatched.html.includes('tiktokv.com/share/video/'));
+  assert.ok(byId.rewatched.html.includes('×3'));
+  assert.equal(byId.shares, undefined, 'слайд пересылок не строится');
 });

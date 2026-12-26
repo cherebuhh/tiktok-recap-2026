@@ -95,7 +95,15 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-/** Возвращает безопасный https-URL только для tiktok.com, иначе null */
+// TikTok в экспорте использует и tiktok.com, и tiktokv.com (share-ссылки вида /share/video/ID/)
+const TIKTOK_HOSTS = ['tiktok.com', 'tiktokv.com'];
+
+function isTikTokHost(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  return TIKTOK_HOSTS.some((h) => host === h || host.endsWith('.' + h));
+}
+
+/** Возвращает безопасный http(s)-URL только для tiktok.com / tiktokv.com, иначе null */
 export function safeTikTokUrl(raw) {
   if (typeof raw !== 'string') return null;
   const s = raw.trim();
@@ -103,8 +111,7 @@ export function safeTikTokUrl(raw) {
   try {
     const u = new URL(s);
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
-    const host = u.hostname.toLowerCase();
-    if (host !== 'tiktok.com' && !host.endsWith('.tiktok.com')) return null;
+    if (!isTikTokHost(u.hostname)) return null;
     return u.href;
   } catch {
     return null;

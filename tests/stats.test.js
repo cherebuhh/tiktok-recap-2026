@@ -42,6 +42,13 @@ test('escapeHtml и safeTikTokUrl защищают от XSS', () => {
   assert.equal(safeTikTokUrl('https://evil.com/tiktok.com'), null);
   assert.equal(safeTikTokUrl('https://tiktok.com.evil.com/x'), null);
   assert.equal(safeTikTokUrl('https://vm.tiktok.com/ZMabc/'), 'https://vm.tiktok.com/ZMabc/');
+  // В реальном экспорте история просмотров хранит ссылки на tiktokv.com/share/video/...
+  assert.equal(
+    safeTikTokUrl('https://www.tiktokv.com/share/video/7632381653184187656/'),
+    'https://www.tiktokv.com/share/video/7632381653184187656/',
+  );
+  assert.equal(safeTikTokUrl('https://tiktokv.com.evil.com/x'), null);
+  assert.equal(safeTikTokUrl('https://eviltiktokv.com/x'), null);
 });
 
 test('truncate / formatEstTime / formatDateRange', () => {

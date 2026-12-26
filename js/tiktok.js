@@ -1,7 +1,7 @@
 // Публичные данные TikTok для recap: обложки, видео и аватарки авторов.
 //
 // Файлы пользователя никуда не отправляются. Наружу уходят только публичные ссылки
-// на видео из экспорта (tiktok.com/...), через публичный API tikwm.com: он отдаёт
+// на видео из экспорта (tiktok.com/... и tiktokv.com/share/video/...), через публичный API tikwm.com: он отдаёт
 // прямую ссылку на mp4 и обложку, которые нельзя получить из самого экспорта.
 // Если сервис недоступен, сайт просто показывает заглушки и ссылки на TikTok.
 
@@ -23,7 +23,12 @@ function isTikTokUrl(url) {
   try {
     const u = new URL(url);
     const host = u.hostname.toLowerCase();
-    return (u.protocol === 'https:' || u.protocol === 'http:') && (host === 'tiktok.com' || host.endsWith('.tiktok.com'));
+    const ok =
+      host === 'tiktok.com' ||
+      host.endsWith('.tiktok.com') ||
+      host === 'tiktokv.com' ||
+      host.endsWith('.tiktokv.com');
+    return (u.protocol === 'https:' || u.protocol === 'http:') && ok;
   } catch {
     return false;
   }
@@ -75,20 +80,19 @@ function videoCacheKey(url) {
   return m ? 'id:' + m[1] : 'url:' + url;
 }
 
-// Последовательная очередь: tikwm ограничивает частоту запросов с одного IP,
-// поэтому не шлём всё пачкой, а выдерживаем паузу.
-let chain = Promise.resolve();
-let lastAt = 0;
+// Ограничиваем частоту стартов запросов (не чаще раза в QUEUE_GAP мс), но не ждём
+// завершения предыдущего: медленный ответ не блокирует загрузку остальных карточек.
+let nextApiAt = 0;
 
 function enqueue(task) {
-  const run = chain.then(async () => {
-    const wait = lastAt + QUEUE_GAP - Date.now();
+  const now = Date.now();
+  const startAt = Math.max(now, nextApiAt);
+  nextApiAt = startAt + QUEUE_GAP;
+  return (async () => {
+    const wait = startAt - now;
     if (wait > 0) await sleep(wait);
-    lastAt = Date.now();
     return task();
-  });
-  chain = run.catch(() => {});
-  return run;
+  })();
 }
 
 async function fetchApi(url) {
@@ -102,12 +106,17 @@ async function fetchApi(url) {
     if (!res.ok) {
       const err = new Error('tikwm: HTTP ' + res.status);
       err.status = res.status;
+      err.unavailable = res.status >= 400 && res.status < 500 && res.status !== 429;
       throw err;
     }
     const json = await res.json();
     if (!json || json.code !== 0 || !json.data) {
-      const err = new Error('tikwm: ' + ((json && json.msg) || 'нет данных'));
-      err.status = 429;
+      const msg = (json && json.msg) || 'нет данных';
+      const err = new Error('tikwm: ' + msg);
+      const rateLimited = /limit|too many|rate/i.test(msg);
+      err.status = rateLimited ? 429 : 0;
+      // Сервис ответил, но видео не разобрал (удалено, скрыто, регион) — повторять бессмысленно
+      err.unavailable = !rateLimited;
       throw err;
     }
     return json.data;
@@ -148,27 +157,29 @@ export async function getVideoInfo(url, opts = {}) {
     }
   }
 
-  const data = await enqueue(async () => {
-    let lastErr;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const raw = await fetchApi(url);
-        const info = normalizeVideo(raw);
-        if (!info.play) throw new Error('tikwm: нет ссылки на видео');
-        return info;
-      } catch (err) {
-        lastErr = err;
-        if (attempt < 2) {
-          // При лимите запросов (429) ждём дольше и пробуем ещё раз
-          await sleep(err && err.status === 429 ? 1800 * (attempt + 1) : 900);
-        }
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const raw = await enqueue(() => fetchApi(url));
+      const info = normalizeVideo(raw);
+      if (!info.play) {
+        const err = new Error('tikwm: нет ссылки на видео');
+        err.unavailable = true;
+        throw err;
+      }
+      lastErr = null;
+      writeCache(key, { expires: Date.now() + VIDEO_TTL, data: info });
+      return info;
+    } catch (err) {
+      lastErr = err;
+      // Недоступное видео не долбим повторами; сетевые ошибки и лимиты — пробуем ещё
+      if (err && err.unavailable) break;
+      if (attempt < 2) {
+        await sleep(err && err.status === 429 ? 1800 * (attempt + 1) : 900);
       }
     }
-    throw lastErr;
-  });
-
-  writeCache(key, { expires: Date.now() + VIDEO_TTL, data });
-  return data;
+  }
+  throw lastErr;
 }
 
 /**

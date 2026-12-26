@@ -68,16 +68,22 @@ function avatarMarkup(name, cls) {
   return `<span class="${cls}" aria-hidden="true"><span class="${cls}-fb">${esc(initialOf(name))}</span><img class="${cls}-img" alt="" decoding="async" hidden></span>`;
 }
 
-function watchCard(w, cls, label, shortLabel) {
-  const wd = WEEKDAYS[(w.at.getDay() + 6) % 7];
+function watchCard(w, cls, label, shortLabel, opts = {}) {
+  const wd = w.at ? WEEKDAYS[(w.at.getDay() + 6) % 7] : '';
   const safeLink = safeTikTokUrl(w.link);
+  // Слоты автора и названия остаются в разметке даже без данных из экспорта:
+  // app.js заполнит их, когда tikwm вернёт информацию о видео.
   const author = w.author
-    ? `<p class="tl-author">${avatarMarkup(w.author, 'tl-ava')}@${esc(w.author)}</p>`
+    ? `<p class="tl-author" data-tl-author>${avatarMarkup(w.author, 'tl-ava')}@${esc(w.author)}</p>`
+    : `<p class="tl-author" data-tl-author hidden></p>`;
+  const titleClass = w.title ? 'tl-title' : 'tl-title tl-title--muted';
+  const fallbackTitle = safeLink ? 'Загружаем видео…' : 'Видео из твоей ленты';
+  const title = `<p class="${titleClass}" data-tl-title>${esc(w.title ? truncate(w.title, 96) : opts.titleFallback || fallbackTitle)}</p>`;
+  const repeats = opts.repeats > 0
+    ? `<p class="rw-head"><span class="rw-x">×${fmtNum(opts.repeats)}</span><span class="rw-lbl">${pluralize(opts.repeats, ['раз', 'раза', 'раз'])} в ленте</span></p>`
     : '';
-  const title = w.title
-    ? `<p class="tl-title">${esc(truncate(w.title, 96))}</p>`
-    : `<p class="tl-title tl-title--muted">Видео из твоей ленты</p>`;
-  const ariaLabel = `Смотреть: ${label.toLowerCase()}${w.author ? ` — @${w.author}` : ''}`;
+  const date = w.at ? `<p class="tl-date">${formatDayMonth(w.at)} · ${wd}</p>` : '';
+  const ariaLabel = `Смотреть: ${(opts.ariaLabel || label).toLowerCase()}${w.author ? ` — @${w.author}` : ''}`;
   // Превью настоящего видео: обложку и mp4 подставит app.js, когда слайд откроется.
   // Пока данных нет (или сервис недоступен), видна красивая заглушка с кнопкой.
   const media = safeLink
@@ -93,7 +99,8 @@ function watchCard(w, cls, label, shortLabel) {
   return `<div class="tl-card ${cls}"${safeLink ? ` data-watch-url="${esc(safeLink)}"` : ''}>
     ${media}
     <div class="tl-body">
-      <p class="tl-date">${formatDayMonth(w.at)} · ${wd}</p>
+      ${repeats}
+      ${date}
       ${author}
       ${title}
       ${linkTag(safeLink, 'tl-link', 'Открыть в TikTok')}
@@ -263,20 +270,15 @@ function slideCreators(s) {
 
 function slideRewatched(s) {
   const cards = s.rewatched
-    .map((v, i) => {
-      const url = safeTikTokUrl(v.link);
-      const title = v.title
-        ? `<p class="rw-title">${esc(truncate(v.title, 104))}</p>`
-        : '<p class="rw-title rw-title--muted">Видео, к которому тянет снова</p>';
-      return `<div class="rw-card reveal" style="--i:${i + 2}">
-        <div class="rw-x" aria-label="Просмотрено ${v.count} раз">×${fmtNum(v.count)}</div>
-        <div class="rw-body">
-          ${v.author ? `<p class="rw-author">@${esc(v.author)}</p>` : ''}
-          ${title}
-          ${url ? `<a class="rw-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Смотреть <span aria-hidden="true">↗</span></a>` : ''}
-        </div>
-      </div>`;
-    })
+    .map(
+      (v, i) => `<div class="rw-item reveal" style="--i:${i + 2}">${watchCard(
+        v,
+        'tl-card--rewatch',
+        'Пересмотренное видео',
+        'Снова',
+        { repeats: v.count, ariaLabel: `Видео, просмотренное ${fmtNum(v.count)} раз` },
+      )}</div>`,
+    )
     .join('');
   return {
     id: 'rewatched',
@@ -284,7 +286,7 @@ function slideRewatched(s) {
     html: `<div class="slide-inner">
       <p class="eyebrow reveal" style="--i:0">Пересмотры</p>
       <h2 class="slide-title reveal" style="--i:1">Пересмотрено <span class="grad">до дыр</span></h2>
-      <p class="lead reveal" style="--i:1">Эти ролики твоя лента открывала чаще всего.</p>
+      <p class="lead reveal" style="--i:1">Ролики, которые лента открывала чаще всего. Нажми на обложку — включим прямо здесь.</p>
       <div class="rw-list">${cards}</div>
     </div>`,
   };
@@ -453,39 +455,6 @@ function slideComments(s) {
   };
 }
 
-function slideShares(s) {
-  const sh = s.shares;
-  const max = sh.methods.length ? sh.methods[0].count : 1;
-  const methods = sh.methods
-    .map(
-      (m, i) => `<li class="theme-row reveal" style="--i:${i + 3}">
-        <span class="t-name">${esc(m.label)}</span>
-        <span class="t-bar"><i style="--w:${Math.max(8, Math.round((m.count / max) * 100))}%;--d:${140 + i * 90}ms"></i></span>
-        <span class="t-pct">${fmtNum(m.count)}</span>
-      </li>`,
-    )
-    .join('');
-  return {
-    id: 'shares',
-    accent: ACC.skyBlue,
-    html: `<div class="slide-inner">
-      <p class="eyebrow reveal" style="--i:0">Шаринг</p>
-      <h2 class="slide-title reveal" style="--i:1">Хорошим <span class="grad">делятся</span></h2>
-      <div class="big-row reveal" style="--i:2">
-        <span class="big-emoji" aria-hidden="true">📤</span>
-        <span class="count big-num" data-count="${sh.count}">${fmtNum(sh.count)}</span>
-        <span class="big-lbl">${plural(sh.count, ['отправка', 'отправки', 'отправок'])} друзьям за год</span>
-      </div>
-      ${sh.methods.length ? `<ul class="theme-list theme-list--shares">${methods}</ul>` : ''}
-      ${sh.topAuthor ? `<div class="quote-card quote-card--small reveal" style="--i:7">
-        <p class="quote-lbl">Чаще всего друзья получали</p>
-        <p class="quote-text quote-text--author">@${esc(sh.topAuthor.name)}</p>
-        <p class="quote-meta">${pluralize(sh.topAuthor.count, ['видео', 'видео', 'видео'])} — рекорд по пересылкам</p>
-      </div>` : ''}
-    </div>`,
-  };
-}
-
 function slideRecords(s) {
   const streak = s.longestStreak;
   const streakStart = dateFromKey(streak.startKey);
@@ -640,7 +609,7 @@ export function buildSlides(s, opts = {}) {
   if (s.likes.count > 0 || s.favorites.count > 0) slides.push(slideLikes(s));
   if (s.searches.count > 0) slides.push(slideSearches(s));
   if (s.comments.count > 0) slides.push(slideComments(s));
-  if (s.shares.count > 0) slides.push(slideShares(s));
+  // Слайд про пересылки убран: пользователям он неинтересен, статистика шаринга остаётся в данных.
   slides.push(slideRecords(s));
   slides.push(slideArchetype(s));
   slides.push(slideFinal(s, { demo }));

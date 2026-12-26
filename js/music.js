@@ -30,7 +30,6 @@ export const TRACK_PRESETS = {
   likes: { bpm: 110, root: 64, scale: 'major', prog: [0, 5, 3, 4], wave: 'square', arp: [0, 4, 2, 4, 5, 4, 2, 6], lead: 0.075, pad: 0.06, bass: 0.11, cutoff: 2000, perc: 0.16, delay: 0.22 },
   searches: { bpm: 86, root: 55, scale: 'minor', prog: [0, 2, 5, 4], wave: 'sine', arp: [0, null, 2, 4, null, 5, 4, null], lead: 0.15, pad: 0.08, bass: 0.11, cutoff: 1900, perc: 0.05, delay: 0.46 },
   comments: { bpm: 100, root: 65, scale: 'lydian', prog: [0, 4, 5, 2], wave: 'triangle', arp: [0, 2, 4, 6, 4, 2, 5, 4], lead: 0.13, pad: 0.055, bass: 0.1, cutoff: 2400, perc: 0.12, delay: 0.26 },
-  shares: { bpm: 112, root: 67, scale: 'major', prog: [0, 3, 5, 4], wave: 'triangle', arp: [0, 4, 5, 4, 2, 4, 6, 5], lead: 0.15, pad: 0.055, bass: 0.12, cutoff: 2500, perc: 0.2, delay: 0.2 },
   records: { bpm: 104, root: 62, scale: 'major', prog: [0, 4, 5, 3], wave: 'triangle', arp: [0, 4, 2, 5, 4, 6, 5, 4], lead: 0.15, pad: 0.065, bass: 0.12, cutoff: 2400, perc: 0.17, delay: 0.24 },
   archetype: { bpm: 80, root: 57, scale: 'minor', prog: [0, 5, 2, 6], wave: 'sine', arp: [0, 4, 2, 5, null, 4, 6, 2], lead: 0.14, pad: 0.09, bass: 0.1, cutoff: 1600, perc: 0.04, delay: 0.48 },
   final: { bpm: 100, root: 60, scale: 'major', prog: [0, 5, 3, 4], wave: 'triangle', arp: [0, 2, 4, 5, 7, 5, 4, 2], lead: 0.15, pad: 0.07, bass: 0.12, cutoff: 2500, perc: 0.15, delay: 0.3 },

@@ -7,7 +7,7 @@ import { buildSlides } from './slides.js';
 import { buildDemoFiles } from './demo.js';
 import { createConfetti } from './confetti.js';
 import { downloadShareCard, shareRecap } from './share.js';
-import { fmtNum, safeTikTokUrl } from './format.js';
+import { fmtNum, safeTikTokUrl, initialOf, truncate } from './format.js';
 import { getVideoInfo, getCreatorAvatar, forgetAvatar } from './tiktok.js';
 import { createMusicPlayer } from './music.js';
 
@@ -304,6 +304,66 @@ async function hydrateCreatorAvatar(img, name, link) {
   }
 }
 
+function fillWatchAuthor(authorEl, name, avatarUrl) {
+  if (!authorEl || !name) return;
+  authorEl.textContent = '';
+  const ava = document.createElement('span');
+  ava.className = 'tl-ava';
+  ava.setAttribute('aria-hidden', 'true');
+  const fb = document.createElement('span');
+  fb.className = 'tl-ava-fb';
+  fb.textContent = initialOf(name);
+  ava.append(fb);
+  if (avatarUrl) {
+    const img = document.createElement('img');
+    img.className = 'tl-ava-img';
+    img.alt = '';
+    img.decoding = 'async';
+    img.hidden = true;
+    ava.append(img);
+    setImgReady(img, avatarUrl);
+  }
+  authorEl.append(ava, document.createTextNode(`@${name}`));
+  authorEl.hidden = false;
+}
+
+function applyWatchInfo(card, info) {
+  const cover = card.querySelector('.tl-cover');
+  if (cover && info.cover) setImgReady(cover, info.cover);
+
+  // Автор и название: в реальном экспорте история хранит только дату и ссылку,
+  // поэтому подставляем их из ответа tikwm, когда они пришли.
+  const authorEl = card.querySelector('[data-tl-author]');
+  if (authorEl && authorEl.hidden && info.author) {
+    fillWatchAuthor(authorEl, info.author, info.avatar);
+  } else {
+    const ava = card.querySelector('.tl-ava-img');
+    if (ava && info.avatar && ava.hidden && !ava.getAttribute('src')) setImgReady(ava, info.avatar);
+  }
+
+  const titleEl = card.querySelector('[data-tl-title]');
+  if (titleEl && info.title && titleEl.classList.contains('tl-title--muted')) {
+    titleEl.textContent = truncate(info.title, 96);
+    titleEl.classList.remove('tl-title--muted');
+  }
+
+  const playBtn = card.querySelector('[data-action="play-video"]');
+  if (playBtn) {
+    if (info.author && !playBtn.dataset.mediaAuthor) playBtn.dataset.mediaAuthor = info.author;
+    if (info.title && !playBtn.dataset.mediaTitle) playBtn.dataset.mediaTitle = info.title;
+    const label = playBtn.dataset.mediaLabel || 'Видео';
+    const author = playBtn.dataset.mediaAuthor || '';
+    playBtn.setAttribute('aria-label', `Смотреть: ${label.toLowerCase()}${author ? ` — @${author}` : ''}`);
+  }
+}
+
+function markWatchFailed(card, unavailable) {
+  const titleEl = card.querySelector('[data-tl-title]');
+  if (titleEl && titleEl.classList.contains('tl-title--muted')) {
+    titleEl.textContent = unavailable ? 'Видео удалено или недоступно' : 'Не удалось загрузить видео';
+  }
+}
+
 async function hydrateWatchCard(card) {
   if (!card.isConnected || card.dataset.loading === '1') return;
   const url = safeTikTokUrl(card.dataset.watchUrl);
@@ -312,12 +372,10 @@ async function hydrateWatchCard(card) {
   try {
     const info = await loadVideoInfo(url);
     if (!card.isConnected) return;
-    const cover = card.querySelector('.tl-cover');
-    const ava = card.querySelector('.tl-ava-img');
-    if (cover && info.cover) setImgReady(cover, info.cover);
-    if (ava && info.avatar) setImgReady(ava, info.avatar);
-  } catch {
-    // Заглушка с кнопкой и ссылка на TikTok остаются
+    applyWatchInfo(card, info);
+  } catch (err) {
+    // Заглушка с кнопкой, понятная подпись и ссылка на TikTok остаются
+    if (card.isConnected) markWatchFailed(card, !!(err && err.unavailable));
     delete card.dataset.loading;
   }
 }
@@ -329,9 +387,9 @@ function hydrateSlide(root, slide) {
       const name = img.dataset.avatarName || '';
       if (link && name) hydrateCreatorAvatar(img, name, link);
     });
-  } else if (slide.id === 'firstlast') {
-    root.querySelectorAll('.tl-card[data-watch-url]').forEach((card) => hydrateWatchCard(card));
   }
+  // Первое/последнее видео и пересмотры: обложка, автор, название
+  root.querySelectorAll('.tl-card[data-watch-url]').forEach((card) => hydrateWatchCard(card));
 }
 
 // ---------- Загрузка и разбор файлов ----------
