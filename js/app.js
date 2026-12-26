@@ -28,6 +28,9 @@ const state = {
   videoMeta: null,
   videoToken: 0,
   videoRetry: 0,
+  videoSources: [],
+  videoSourceIndex: 0,
+  videoPoster: '',
 };
 
 let toastTimer = 0;
@@ -154,41 +157,125 @@ function setVideoLoading(kind) {
   if (player) player.hidden = kind !== 'video';
 }
 
-async function startVideoPlayback() {
+function showVideoError(kind) {
+  const err = $('videoError');
+  const title = $('videoErrorTitle');
+  const text = $('videoErrorText');
+  const retry = $('videoRetry');
+  const unavailable = kind === 'unavailable';
+  if (title) title.textContent = unavailable ? 'Видео удалено или недоступно 😔' : 'Не получилось загрузить видео 😔';
+  if (text) {
+    text.textContent = unavailable
+      ? 'Автор удалил этот ролик или скрыл его — поэтому его нельзя показать. Ссылка на TikTok осталась ниже.'
+      : 'Сервис-загрузчик не смог отдать ролик. Можно попробовать ещё раз или открыть видео в TikTok по ссылке ниже.';
+  }
+  if (retry) retry.hidden = unavailable;
+  const loader = $('videoLoader');
+  const player = $('videoPlayer');
+  if (loader) loader.hidden = true;
+  if (player) player.hidden = true;
+  if (err) err.hidden = false;
+}
+
+function tryNextVideoSource(token) {
+  if (!state.videoOpen || token !== state.videoToken) return false;
+  const video = $('videoPlayer');
+  while (state.videoSourceIndex < state.videoSources.length) {
+    const src = state.videoSources[state.videoSourceIndex++];
+    if (!src) continue;
+    try {
+      video.pause();
+    } catch {
+      /* ignore */
+    }
+    video.removeAttribute('src');
+    try {
+      video.load();
+    } catch {
+      /* ignore */
+    }
+    if (state.videoPoster) video.poster = state.videoPoster;
+    else video.removeAttribute('poster');
+    video.src = src;
+    setVideoLoading('video');
+    try {
+      video.load();
+    } catch {
+      /* ignore */
+    }
+    try {
+      const p = video.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      /* если автозапуск не сработал, остаются нативные контролы */
+    }
+    return true;
+  }
+  return false;
+}
+
+async function startVideoPlayback({ fresh = false } = {}) {
   const meta = state.videoMeta;
   if (!meta) return;
   const token = ++state.videoToken;
-  const video = $('videoPlayer');
   const loaderText = $('videoLoaderText');
-  if (loaderText) loaderText.textContent = state.videoRetry > 0 ? 'Обновляем ссылку на видео…' : 'Загружаем видео…';
+  if (loaderText) loaderText.textContent = fresh ? 'Обновляем ссылку на видео…' : 'Загружаем видео через сервис…';
+  // Снимаем старый источник, чтобы его ошибки не сработали посреди нового запроса
+  const player = $('videoPlayer');
+  if (player) {
+    try {
+      player.pause();
+    } catch {
+      /* ignore */
+    }
+    player.removeAttribute('src');
+    try {
+      player.load();
+    } catch {
+      /* ignore */
+    }
+  }
   setVideoLoading('loading');
 
   let info;
   try {
-    info = await loadVideoInfo(meta.url, { fresh: state.videoRetry > 0 });
-  } catch {
+    info = await loadVideoInfo(meta.url, { fresh });
+  } catch (err) {
     if (!state.videoOpen || token !== state.videoToken) return;
-    setVideoLoading('error');
+    // Сервис не смог разобрать ролик: обычно это значит, что видео удалено или скрыто
+    showVideoError(err && err.unavailable ? 'unavailable' : 'failed');
     return;
   }
-  if (!state.videoOpen || token !== state.videoToken || !info || !info.play) return;
+  if (!state.videoOpen || token !== state.videoToken || !info) return;
 
-  try {
-    if (info.cover) video.poster = info.cover;
-    else video.removeAttribute('poster');
-    video.src = info.play;
-    video.load();
-  } catch {
-    setVideoLoading('error');
+  // Если карточка ещё не успела получить автора и название — дозаполняем шапку окна
+  if (info.author && !meta.author) {
+    meta.author = info.author;
+    const authorEl = $('videoAuthor');
+    if (authorEl) authorEl.textContent = `@${info.author}`;
+  }
+  if (info.title && !meta.title) {
+    meta.title = info.title;
+    const titleEl = $('videoTitle');
+    if (titleEl) {
+      titleEl.textContent = info.title;
+      titleEl.hidden = false;
+    }
+  }
+
+  // Сначала видео отдаёт зеркало tikwm.com (сервис сам скачивает ролик у TikTok),
+  // и только если оно не сработало — прямая ссылка из ответа API.
+  const sources = [];
+  if (info.mirror) sources.push(info.mirror);
+  if (info.play && info.play !== info.mirror) sources.push(info.play);
+  if (!sources.length) {
+    showVideoError('unavailable');
     return;
   }
-  setVideoLoading('video');
-  try {
-    const p = video.play();
-    if (p && typeof p.catch === 'function') p.catch(() => {});
-  } catch {
-    /* если автозапуск не сработал, остаются нативные контролы */
-  }
+  state.videoSources = sources;
+  state.videoSourceIndex = 0;
+  state.videoPoster = info.cover || '';
+  if (!tryNextVideoSource(token)) showVideoError('failed');
 }
 
 function openVideo({ url, label, author, title, trigger }) {
@@ -200,6 +287,11 @@ function openVideo({ url, label, author, title, trigger }) {
   state.videoTrigger = trigger || null;
   state.videoMeta = { url, label: label || 'Видео', author: author || '', title: title || '' };
   state.videoRetry = 0;
+  state.videoSources = [];
+  state.videoSourceIndex = 0;
+  state.videoPoster = '';
+  const videoErr = $('videoError');
+  if (videoErr) videoErr.hidden = true;
 
   $('videoLabel').textContent = state.videoMeta.label;
   $('videoAuthor').textContent = author ? `@${author}` : '';
@@ -236,6 +328,9 @@ function closeVideo() {
   state.videoOpen = false;
   state.videoMeta = null;
   state.videoToken++;
+  state.videoSources = [];
+  state.videoSourceIndex = 0;
+  state.videoPoster = '';
   try {
     video.pause();
   } catch {
@@ -260,17 +355,13 @@ function handleVideoError() {
   if (!state.videoOpen || !state.videoMeta) return;
   const video = $('videoPlayer');
   if (!video.getAttribute('src')) return;
+  // Сначала пробуем следующий источник (зеркало → прямая ссылка), потом один раз обновляем данные
+  if (tryNextVideoSource(state.videoToken)) return;
   if (state.videoRetry < 1) {
     state.videoRetry++;
-    video.removeAttribute('src');
-    try {
-      video.load();
-    } catch {
-      /* ignore */
-    }
-    startVideoPlayback();
+    startVideoPlayback({ fresh: true });
   } else {
-    setVideoLoading('error');
+    showVideoError('failed');
   }
 }
 
@@ -369,6 +460,14 @@ async function hydrateWatchCard(card) {
   const url = safeTikTokUrl(card.dataset.watchUrl);
   if (!url) return;
   card.dataset.loading = '1';
+  // Сервис иногда отвечает о недоступном ролике ~10 секунд — подсказываем, что загрузка идёт
+  const slowHint = setTimeout(() => {
+    if (!card.isConnected) return;
+    const titleEl = card.querySelector('[data-tl-title]');
+    if (titleEl && titleEl.classList.contains('tl-title--muted')) {
+      titleEl.textContent = 'Видео загружается дольше обычного…';
+    }
+  }, 4500);
   try {
     const info = await loadVideoInfo(url);
     if (!card.isConnected) return;
@@ -377,6 +476,8 @@ async function hydrateWatchCard(card) {
     // Заглушка с кнопкой, понятная подпись и ссылка на TikTok остаются
     if (card.isConnected) markWatchFailed(card, !!(err && err.unavailable));
     delete card.dataset.loading;
+  } finally {
+    clearTimeout(slowHint);
   }
 }
 
@@ -768,7 +869,7 @@ function init() {
     videoRetryBtn.addEventListener('click', () => {
       if (!state.videoOpen || !state.videoMeta) return;
       state.videoRetry++;
-      startVideoPlayback();
+      startVideoPlayback({ fresh: true });
     });
   }
 

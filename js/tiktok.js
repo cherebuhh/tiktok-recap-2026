@@ -2,18 +2,22 @@
 //
 // Файлы пользователя никуда не отправляются. Наружу уходят только публичные ссылки
 // на видео из экспорта (tiktok.com/... и tiktokv.com/share/video/...), через публичный API tikwm.com: он отдаёт
-// прямую ссылку на mp4 и обложку, которые нельзя получить из самого экспорта.
+// обложку, автора и ссылку на mp4, которые нельзя получить из самого экспорта.
+// Для показа видео используем медиа-зеркало tikwm.com (/video/media/play/<id>.mp4):
+// ролик отдаёт сам сервис, а не CDN TikTok. Прямая ссылка из API остаётся запасным вариантом.
 // Если сервис недоступен, сайт просто показывает заглушки и ссылки на TikTok.
 
 const API = 'https://www.tikwm.com/api/';
 const API_ORIGIN = 'https://www.tikwm.com';
+const MEDIA = API_ORIGIN + '/video/media/play/';
 const VIDEO_TTL = 25 * 60 * 1000;
 const AVATAR_TTL = 12 * 60 * 60 * 1000;
 const QUEUE_GAP = 650;
 const TIMEOUT = 15000;
 
-const LS_VIDEO = 'ttr:media:v1:video:';
-const LS_AVATAR = 'ttr:media:v1:avatar:';
+// v2: в кэше появилось зеркало видео, старые записи без него не используем
+const LS_VIDEO = 'ttr:media:v2:video:';
+const LS_AVATAR = 'ttr:media:v2:avatar:';
 
 const mem = new Map();
 
@@ -75,9 +79,29 @@ function absolute(url) {
   return s.startsWith('https://') ? s : '';
 }
 
-function videoCacheKey(url) {
+function videoIdFromUrl(url) {
   const m = /\/(?:video|v|photo)\/(\d{6,25})/.exec(url) || /[?&](?:item_id|video_id)=(\d{6,25})/.exec(url);
-  return m ? 'id:' + m[1] : 'url:' + url;
+  return m ? m[1] : '';
+}
+
+function videoCacheKey(url) {
+  const id = videoIdFromUrl(url);
+  return id ? 'id:' + id : 'url:' + url;
+}
+
+/**
+ * Зеркало видео на стороне сервиса tikwm.com: сервис сам скачивает ролик у TikTok
+ * и отдаёт mp4 с поддержкой Range и CORS. Принимает ссылку TikTok или числовой id.
+ * @param {string} urlOrId
+ * @returns {string} URL зеркала или пустая строка
+ */
+export function tikwmMediaUrl(urlOrId) {
+  const s = typeof urlOrId === 'string' ? urlOrId.trim() : '';
+  if (!s) return '';
+  if (/^\d{6,25}$/.test(s)) return MEDIA + s + '.mp4';
+  if (!isTikTokUrl(s)) return '';
+  const id = videoIdFromUrl(s);
+  return id ? MEDIA + id + '.mp4' : '';
 }
 
 // Ограничиваем частоту стартов запросов (не чаще раза в QUEUE_GAP мс), но не ждём
@@ -125,12 +149,17 @@ async function fetchApi(url) {
   }
 }
 
-function normalizeVideo(d) {
+function normalizeVideo(d, sourceUrl = '') {
   const play = absolute(d.play) || absolute(d.hdplay) || absolute(d.wmplay);
   const cover = absolute(d.cover) || absolute(d.origin_cover) || absolute(d.ai_dynamic_cover);
   const author = typeof d.author === 'object' && d.author ? d.author : {};
+  const rawId = typeof d.id === 'string' || typeof d.id === 'number' ? String(d.id) : '';
+  const id = /^\d{6,25}$/.test(rawId) ? rawId : videoIdFromUrl(sourceUrl);
   return {
+    id,
     play,
+    // Видео через зеркало сервиса: не зависит от доступности CDN TikTok из браузера
+    mirror: tikwmMediaUrl(id || sourceUrl),
     cover,
     avatar: absolute(author.avatar) || absolute(author.avatar_medium) || '',
     author: typeof author.unique_id === 'string' ? author.unique_id.replace(/^@/, '') : '',
@@ -145,14 +174,15 @@ function normalizeVideo(d) {
  * Информация о публичном видео TikTok: прямая ссылка на mp4, обложка, автор и его аватар.
  * @param {string} url — публичная ссылка на видео из экспорта
  * @param {{fresh?: boolean}} [opts] — fresh: обойти кэш (например, если ссылка на видео устарела)
- * @returns {Promise<{play:string, cover:string, avatar:string, author:string, title:string, duration:number, width:number, height:number}>}
+ * @returns {Promise<{id:string, play:string, mirror:string, cover:string, avatar:string, author:string, title:string, duration:number, width:number, height:number}>}
  */
 export async function getVideoInfo(url, opts = {}) {
   if (!isTikTokUrl(url)) throw new Error('Некорректная ссылка TikTok');
   const key = LS_VIDEO + videoCacheKey(url);
   if (!opts.fresh) {
     const cached = readCache(key);
-    if (cached && cached.expires > Date.now() && cached.data && cached.data.play) {
+    if (cached && cached.expires > Date.now() && cached.data && (cached.data.play || cached.data.mirror)) {
+      if (!cached.data.mirror) cached.data.mirror = tikwmMediaUrl(url);
       return cached.data;
     }
   }
@@ -161,8 +191,8 @@ export async function getVideoInfo(url, opts = {}) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const raw = await enqueue(() => fetchApi(url));
-      const info = normalizeVideo(raw);
-      if (!info.play) {
+      const info = normalizeVideo(raw, url);
+      if (!info.play && !info.mirror) {
         const err = new Error('tikwm: нет ссылки на видео');
         err.unavailable = true;
         throw err;

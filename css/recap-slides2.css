@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Recap: блоки слайдов — реакции, поиски, комментарии, шаринг, рекорды,
-   архетип, интро, финал + адаптив и reduced-motion
+   Recap: блоки слайдов — реакции, поиски, комментарии, рекорды,
+   архетип, интро, финал, благодарность + адаптив и reduced-motion
    ========================================================================== */
 
 /* ---------- Большая строка с эмодзи и числом ---------- */
@@ -486,6 +486,156 @@
   color: rgba(255, 255, 255, 0.35);
 }
 
+/* ---------- Благодарность и Telegram ---------- */
+
+.thanks {
+  padding-bottom: 16px;
+}
+
+.thanks-orb {
+  position: relative;
+  width: 94px;
+  height: 94px;
+  margin: 8px 0 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 43px;
+  line-height: 1;
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, 0.38), transparent 55%),
+    linear-gradient(135deg, var(--c1), var(--c2));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+    0 22px 60px -14px var(--c2);
+  opacity: 0;
+  animation:
+    reveal 0.65s cubic-bezier(0.2, 0.75, 0.2, 1) calc(90ms + var(--i, 0) * 70ms) both,
+    orbFloat 4.5s ease-in-out calc(90ms + var(--i, 0) * 70ms) infinite;
+}
+
+.thanks-orb::before {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.thanks-orb span {
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.32));
+}
+
+.thanks-title {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(24px, 7vw, 31px);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  color: #fff;
+  text-wrap: balance;
+}
+
+.thanks-text {
+  max-width: 344px;
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.58;
+  color: rgba(255, 255, 255, 0.74);
+  text-wrap: pretty;
+}
+
+.thanks-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  max-width: 100%;
+  padding: 12px 18px 12px 16px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffd166, #ff7aa8);
+  color: #1b1020;
+  text-decoration: none;
+  box-shadow:
+    0 18px 42px -18px rgba(255, 122, 168, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.thanks-btn:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 22px 48px -18px rgba(255, 122, 168, 1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.thanks-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.thanks-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.thanks-btn svg {
+  flex: none;
+}
+
+.thanks-btn-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+
+.thanks-btn-text b {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.thanks-btn-text small {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  opacity: 0.72;
+}
+
+.thanks-btn-arrow {
+  flex: none;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.thanks-sign {
+  margin-top: 18px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.thanks-sign b {
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.thanks-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.35);
+}
+
 /* ---------- Адаптив recap ---------- */
 
 @media (max-height: 720px) {
@@ -556,6 +706,22 @@
 
   .record-big {
     font-size: 21px;
+  }
+
+  .thanks-orb {
+    width: 82px;
+    height: 82px;
+    margin-bottom: 16px;
+    font-size: 38px;
+  }
+
+  .thanks-text {
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+
+  .thanks-btn {
+    padding: 11px 15px 11px 14px;
   }
 }
 

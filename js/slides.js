@@ -574,6 +574,31 @@ function slideFinal(s, opts) {
   };
 }
 
+function slideThanks() {
+  return {
+    id: 'thanks',
+    accent: ['#ffd166', '#ff7aa8'],
+    confetti: 70,
+    html: `<div class="slide-inner slide-inner--center thanks">
+      <p class="eyebrow reveal" style="--i:0">Спасибо за компанию</p>
+      <div class="thanks-orb reveal" style="--i:1"><span aria-hidden="true">💌</span></div>
+      <h2 class="thanks-title reveal" style="--i:2">Спасибо, что <span class="grad">листаешь Recap</span></h2>
+      <p class="thanks-text reveal" style="--i:3">Recap 2026 существует благодаря тебе. Если было полезно — подпишись на Telegram-канал: там новые проекты, обновления и то, что не поместилось в слайды.</p>
+      <a class="thanks-btn reveal" style="--i:4" href="https://t.me/cherebuhh_tv" target="_blank" rel="noopener noreferrer" aria-label="Подписаться на Telegram-канал @cherebuhh_tv">
+        <svg viewBox="0 0 512 512" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M446.7 98.6 30.3 259.1c-28.4 11.5-28.2 25.9-5.2 32.7l107 33.4 247.6-156.2c11.6-7.1 22.3-3.3 13.5 4.5L196.9 352.2l-4.2 110.1c6.2 0 8.9-2.3 12.3-5.6l29.6-28.7 61.5 45.4c11.3 6.2 19.4 3 22.2-10.5L446.7 98.6Z"/></svg>
+        <span class="thanks-btn-text"><b>Подписаться на канал</b><small>@cherebuhh_tv</small></span>
+        <span class="thanks-btn-arrow" aria-hidden="true">→</span>
+      </a>
+      <p class="thanks-sign reveal" style="--i:5">Автор проекта — <b>@cherebuhh</b></p>
+      <div class="thanks-links reveal" style="--i:6">
+        <button type="button" class="linkbtn" data-action="restart">Пройти заново</button>
+        <span aria-hidden="true">·</span>
+        <button type="button" class="linkbtn" data-action="upload">Загрузить другой файл</button>
+      </div>
+    </div>`,
+  };
+}
+
 /**
  * @param {object} s — результат computeStats
  * @param {{demo?: boolean, username?: string}} opts
@@ -613,6 +638,8 @@ export function buildSlides(s, opts = {}) {
   slides.push(slideRecords(s));
   slides.push(slideArchetype(s));
   slides.push(slideFinal(s, { demo }));
+  // Последний слайд: благодарность и Telegram-канал автора
+  slides.push(slideThanks());
 
   return slides;
 }

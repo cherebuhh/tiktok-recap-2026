@@ -6,6 +6,7 @@ import { computeStats } from '../js/stats.js';
 import { buildSlides } from '../js/slides.js';
 import { buildDemoFiles } from '../js/demo.js';
 import { TRACK_PRESETS, hasTrack, scaleNote } from '../js/music.js';
+import { tikwmMediaUrl } from '../js/tiktok.js';
 
 const demoStats = () => computeStats(parseExport(buildDemoFiles()), 2026);
 
@@ -122,4 +123,29 @@ test('реальный экспорт: ссылки tiktokv.com не теряю�
   assert.ok(byId.rewatched.html.includes('tiktokv.com/share/video/'));
   assert.ok(byId.rewatched.html.includes('×3'));
   assert.equal(byId.shares, undefined, 'слайд пересылок не строится');
+  assert.equal(slides[slides.length - 1].id, 'thanks', 'последний слайд — благодарность');
+});
+
+test('слайд благодарности ведёт на Telegram-канал автора', () => {
+  const slides = buildSlides(demoStats(), { demo: false, username: 'demo' });
+  const last = slides[slides.length - 1];
+  assert.equal(last.id, 'thanks');
+  assert.ok(hasTrack('thanks'), 'для слайда благодарности есть свой трек');
+  assert.ok(last.html.includes('href="https://t.me/cherebuhh_tv"'));
+  assert.ok(last.html.includes('target="_blank"'));
+  assert.ok(last.html.includes('rel="noopener noreferrer"'));
+  assert.ok(last.html.includes('@cherebuhh_tv'));
+  assert.ok(last.html.includes('@cherebuhh'));
+  assert.ok(last.html.includes('Спасибо'));
+  assert.ok(last.html.includes('data-action="restart"'));
+});
+
+test('видео воспроизводится через медиа-зеркало tikwm.com, а не напрямую с CDN TikTok', () => {
+  const expected = 'https://www.tikwm.com/video/media/play/7696121783833054485.mp4';
+  assert.equal(tikwmMediaUrl('https://www.tiktokv.com/share/video/7696121783833054485/'), expected);
+  assert.equal(tikwmMediaUrl('https://www.tiktok.com/@author/video/7696121783833054485'), expected);
+  assert.equal(tikwmMediaUrl('7696121783833054485'), expected);
+  assert.equal(tikwmMediaUrl('https://evil.example/video/7696121783833054485'), '');
+  assert.equal(tikwmMediaUrl('https://www.tiktok.com/@author'), '');
+  assert.equal(tikwmMediaUrl(''), '');
 });

@@ -33,6 +33,7 @@ export const TRACK_PRESETS = {
   records: { bpm: 104, root: 62, scale: 'major', prog: [0, 4, 5, 3], wave: 'triangle', arp: [0, 4, 2, 5, 4, 6, 5, 4], lead: 0.15, pad: 0.065, bass: 0.12, cutoff: 2400, perc: 0.17, delay: 0.24 },
   archetype: { bpm: 80, root: 57, scale: 'minor', prog: [0, 5, 2, 6], wave: 'sine', arp: [0, 4, 2, 5, null, 4, 6, 2], lead: 0.14, pad: 0.09, bass: 0.1, cutoff: 1600, perc: 0.04, delay: 0.48 },
   final: { bpm: 100, root: 60, scale: 'major', prog: [0, 5, 3, 4], wave: 'triangle', arp: [0, 2, 4, 5, 7, 5, 4, 2], lead: 0.15, pad: 0.07, bass: 0.12, cutoff: 2500, perc: 0.15, delay: 0.3 },
+  thanks: { bpm: 92, root: 60, scale: 'major', prog: [0, 4, 5, 3], wave: 'sine', arp: [0, 2, 4, 5, 7, 5, 4, 2], lead: 0.14, pad: 0.085, bass: 0.1, cutoff: 2300, perc: 0.07, delay: 0.36 },
 };
 
 export function hasTrack(id) {
