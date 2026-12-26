@@ -3,7 +3,7 @@
 import {
   fmtNum, plural, pluralize, MONTHS_NOM, MONTHS_GEN, MONTHS_SHORT, WEEKDAYS,
   formatDayMonth, formatDateRange, formatEstTime, hhmm, escapeHtml as esc,
-  truncate, dateFromKey, safeTikTokUrl, pad2,
+  truncate, dateFromKey, safeTikTokUrl, pad2, initialOf,
 } from './format.js';
 
 const ACC = {
@@ -63,17 +63,41 @@ function linkTag(url, cls, label, icon = '↗') {
   return `<a class="${cls}" href="${esc(safe)}" target="_blank" rel="noopener noreferrer">${label} <span aria-hidden="true">${icon}</span></a>`;
 }
 
-function watchCard(w, cls) {
+function avatarMarkup(name, cls) {
+  // без loading="lazy": скрытая картинка иначе не грузится, пока не появится на экране
+  return `<span class="${cls}" aria-hidden="true"><span class="${cls}-fb">${esc(initialOf(name))}</span><img class="${cls}-img" alt="" decoding="async" hidden></span>`;
+}
+
+function watchCard(w, cls, label, shortLabel) {
   const wd = WEEKDAYS[(w.at.getDay() + 6) % 7];
-  const author = w.author ? `<p class="tl-author">@${esc(w.author)}</p>` : '';
+  const safeLink = safeTikTokUrl(w.link);
+  const author = w.author
+    ? `<p class="tl-author">${avatarMarkup(w.author, 'tl-ava')}@${esc(w.author)}</p>`
+    : '';
   const title = w.title
     ? `<p class="tl-title">${esc(truncate(w.title, 96))}</p>`
     : `<p class="tl-title tl-title--muted">Видео из твоей ленты</p>`;
-  return `<div class="tl-card ${cls}">
-    <p class="tl-date">${formatDayMonth(w.at)} · ${wd}</p>
-    ${author}
-    ${title}
-    ${linkTag(w.link, 'tl-link', 'Открыть видео')}
+  const ariaLabel = `Смотреть: ${label.toLowerCase()}${w.author ? ` — @${w.author}` : ''}`;
+  // Превью настоящего видео: обложку и mp4 подставит app.js, когда слайд откроется.
+  // Пока данных нет (или сервис недоступен), видна красивая заглушка с кнопкой.
+  const media = safeLink
+    ? `<button type="button" class="tl-media" data-action="play-video" data-media-url="${esc(safeLink)}" data-media-label="${esc(label)}" data-media-author="${esc(w.author || '')}" data-media-title="${esc(w.title || '')}" aria-label="${esc(ariaLabel)}">
+        <span class="tl-media-ph" aria-hidden="true"><span class="tl-play">▶</span></span>
+        <img class="tl-cover" alt="" decoding="async" hidden>
+        <span class="tl-tag" aria-hidden="true">${esc(shortLabel)}</span>
+      </button>`
+    : `<div class="tl-media tl-media--empty" aria-hidden="true">
+        <span class="tl-media-ph"><span class="tl-ph-ico">🎬</span></span>
+        <span class="tl-tag">${esc(shortLabel)}</span>
+      </div>`;
+  return `<div class="tl-card ${cls}"${safeLink ? ` data-watch-url="${esc(safeLink)}"` : ''}>
+    ${media}
+    <div class="tl-body">
+      <p class="tl-date">${formatDayMonth(w.at)} · ${wd}</p>
+      ${author}
+      ${title}
+      ${linkTag(safeLink, 'tl-link', 'Открыть в TikTok')}
+    </div>
   </div>`;
 }
 
@@ -113,12 +137,14 @@ function slideTotal(s) {
 
 function slideFirstLast(s) {
   const same = s.total === 1;
+  const firstCard = watchCard(s.firstWatch, 'tl-card--first', same ? 'Твоё видео' : 'Первое видео', same ? 'Видео' : 'Первое');
+  const lastCard = watchCard(s.lastWatch, 'tl-card--last', 'Последнее видео', 'Последнее');
   const cards = same
-    ? `<div class="timeline timeline--single"><div class="tl-item"><div class="tl-dot"></div>${watchCard(s.firstWatch, 'tl-card--first')}</div></div>`
+    ? `<div class="timeline timeline--single"><div class="tl-item"><div class="tl-dot"></div>${firstCard}</div></div>`
     : `<div class="timeline">
-        <div class="tl-item reveal" style="--i:1"><div class="tl-dot"></div>${watchCard(s.firstWatch, 'tl-card--first')}</div>
+        <div class="tl-item reveal" style="--i:1"><div class="tl-dot"></div>${firstCard}</div>
         <div class="tl-line reveal" style="--i:2" aria-hidden="true"></div>
-        <div class="tl-item reveal" style="--i:3"><div class="tl-dot tl-dot--last"></div>${watchCard(s.lastWatch, 'tl-card--last')}</div>
+        <div class="tl-item reveal" style="--i:3"><div class="tl-dot tl-dot--last"></div>${lastCard}</div>
       </div>`;
   return {
     id: 'firstlast',
@@ -208,9 +234,13 @@ function slideCreators(s) {
     .map((c, i) => {
       const w = Math.max(8, Math.round((c.count / max) * 100));
       const badge = i === 0 ? '👑' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1);
+      const link = safeTikTokUrl(c.link);
+      const avatar = link
+        ? `<img class="c-ava-img" alt="" decoding="async" data-avatar-name="${esc(c.name)}" data-avatar-link="${esc(link)}" hidden>`
+        : '';
       return `<li class="creator ${i === 0 ? 'top' : ''} reveal" style="--i:${i + 2}">
         <span class="c-rank" aria-hidden="true">${badge}</span>
-        <span class="c-ava" style="background:${AVATAR_GRADIENTS[i % AVATAR_GRADIENTS.length]}" aria-hidden="true">${esc((c.name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase())}</span>
+        <span class="c-ava" style="background:${AVATAR_GRADIENTS[i % AVATAR_GRADIENTS.length]}"><span class="c-ava-fb" aria-hidden="true">${esc(initialOf(c.name))}</span>${avatar}</span>
         <div class="c-main">
           <div class="c-line"><b class="c-name">@${esc(c.name)}</b><span class="c-count">${fmtNum(c.count)}</span></div>
           <div class="c-bar"><i style="--w:${w}%;--d:${160 + i * 90}ms"></i></div>
@@ -570,7 +600,7 @@ function slideFinal(s, opts) {
       </div>
       <p class="footnote reveal" style="--i:10">${opts.demo
         ? 'Это были демо-данные. Загрузи свой экспорт, чтобы увидеть настоящий recap.'
-        : 'Файлы обработаны локально в твоём браузере и никуда не отправлялись.'}</p>
+        : 'Файлы обработаны локально в твоём браузере. Видео и аватарки — по публичным ссылкам через tikwm.com.'}</p>
     </div>`,
   };
 }

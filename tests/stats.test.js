@@ -104,6 +104,8 @@ test('computeStats: базовые метрики, фильтр по году и
   assert.equal(s.creators[0].name, 'anna');
   assert.equal(s.creators[0].count, 4);
   assert.equal(s.creators[0].pct, Math.round((4 / 7) * 1000) / 10);
+  assert.equal(s.creators[0].link, link('anna', '7000000000000000010'));
+  assert.equal(s.creators.find((c) => c.name === 'boris').link, link('boris', '7000000000000000011'));
   assert.equal(s.withAuthor, 7);
 
   assert.equal(s.rewatched.length, 2);

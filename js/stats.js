@@ -1,6 +1,6 @@
 // Подсчёт статистики recap за выбранный год. Чистые функции — легко тестировать.
 
-import { fmtNum, pluralize, pad2, truncate, dateKey, hhmm } from './format.js';
+import { fmtNum, pluralize, pad2, truncate, dateKey, hhmm, safeTikTokUrl } from './format.js';
 
 export const DAY_MS = 86400000;
 const SESSION_GAP_SEC = 30 * 60;
@@ -269,6 +269,7 @@ export function computeStats(ds, year) {
   const hourly = new Array(24).fill(0);
   const dayCounts = new Map();
   const creatorsMap = new Map();
+  const creatorLinks = new Map();
   const videosMap = new Map();
   const hashtagMap = new Map();
   const categoryMap = new Map();
@@ -307,6 +308,11 @@ export function computeStats(ds, year) {
     if (w.author) {
       withAuthor++;
       creatorsMap.set(w.author, (creatorsMap.get(w.author) || 0) + 1);
+      // ссылка на любое публичное видео автора — по ней подгрузим аватарку
+      if (!creatorLinks.has(w.author)) {
+        const safeLink = safeTikTokUrl(w.link);
+        if (safeLink) creatorLinks.set(w.author, safeLink);
+      }
     }
 
     if (w.title) {
@@ -420,7 +426,12 @@ export function computeStats(ds, year) {
   const creators = [...creatorsMap.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, 6)
-    .map(([name, count]) => ({ name, count, pct: withAuthor ? Math.round((count / withAuthor) * 1000) / 10 : 0 }));
+    .map(([name, count]) => ({
+      name,
+      count,
+      pct: withAuthor ? Math.round((count / withAuthor) * 1000) / 10 : 0,
+      link: creatorLinks.get(name) || '',
+    }));
   const top5Share = withAuthor ? Math.round((creators.slice(0, 5).reduce((a, c) => a + c.count, 0) / withAuthor) * 100) : 0;
 
   // Пересмотренные видео

@@ -7,7 +7,9 @@ import { buildSlides } from './slides.js';
 import { buildDemoFiles } from './demo.js';
 import { createConfetti } from './confetti.js';
 import { downloadShareCard, shareRecap } from './share.js';
-import { fmtNum } from './format.js';
+import { fmtNum, safeTikTokUrl } from './format.js';
+import { getVideoInfo, getCreatorAvatar, forgetAvatar } from './tiktok.js';
+import { createMusicPlayer } from './music.js';
 
 const SITE_URL = 'https://cherebuhh.github.io/tiktok-recap-2026/';
 const $ = (id) => document.getElementById(id);
@@ -21,11 +23,33 @@ const state = {
   stats: null,
   meta: { demo: false, username: '' },
   busy: false,
+  videoOpen: false,
+  videoTrigger: null,
+  videoMeta: null,
+  videoToken: 0,
+  videoRetry: 0,
 };
 
 let toastTimer = 0;
 let confettiTimer = 0;
 let confetti = null;
+let soundPanelOpen = false;
+
+// Кэш обещаний по публичным ссылкам, чтобы не дёргать сервис повторно при перелистывании
+const videoInfoPromises = new Map();
+
+function loadVideoInfo(url, opts = {}) {
+  const key = url;
+  if (!opts.fresh && videoInfoPromises.has(key)) return videoInfoPromises.get(key);
+  const p = getVideoInfo(url, opts).catch((err) => {
+    if (videoInfoPromises.get(key) === p) videoInfoPromises.delete(key);
+    throw err;
+  });
+  videoInfoPromises.set(key, p);
+  return p;
+}
+
+const music = createMusicPlayer({ onChange: () => syncSoundUi() });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -39,6 +63,11 @@ function hexToRgba(hex, a) {
 // ---------- Экраны и оверлеи ----------
 
 function showScreen(name) {
+  if (name !== 'recap') {
+    closeVideo();
+    setSoundPanel(false);
+    music.stop();
+  }
   document.body.dataset.screen = name;
   document.documentElement.classList.toggle('is-recap', name === 'recap');
   $('landing').hidden = name !== 'landing';
@@ -78,6 +107,231 @@ function toast(message, ms = 3400) {
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// ---------- Музыка recap ----------
+
+function syncSoundUi() {
+  const btn = $('soundBtn');
+  if (!btn) return;
+  const range = $('soundRange');
+  const vol = $('soundVol');
+  const muteBtn = $('muteBtn');
+  const muteIco = $('muteIco');
+  const muteLabel = $('muteLabel');
+  const pct = Math.round(music.getVolume() * 100);
+  const muted = music.isMuted();
+  if (range && document.activeElement !== range) range.value = String(pct);
+  if (vol) vol.textContent = `${pct}%`;
+  btn.classList.toggle('is-muted', muted);
+  btn.classList.toggle('is-open', soundPanelOpen);
+  btn.setAttribute('aria-expanded', soundPanelOpen ? 'true' : 'false');
+  btn.title = muted ? 'Музыка выключена (M)' : 'Музыка (M)';
+  btn.setAttribute('aria-label', muted ? 'Музыка выключена — открыть настройки звука' : 'Музыка и громкость');
+  if (muteBtn) {
+    muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    muteBtn.title = muted ? 'Включить музыку (M)' : 'Выключить музыку (M)';
+  }
+  if (muteIco) muteIco.textContent = muted ? '🔇' : '🔊';
+  if (muteLabel) muteLabel.textContent = muted ? 'Включить музыку' : 'Выключить музыку';
+}
+
+function setSoundPanel(open) {
+  soundPanelOpen = !!open;
+  const panel = $('soundPanel');
+  if (panel) panel.hidden = !soundPanelOpen;
+  syncSoundUi();
+}
+
+// ---------- Видео из истории: обложки, аватарки, плеер ----------
+
+function setVideoLoading(kind) {
+  const loader = $('videoLoader');
+  const err = $('videoError');
+  const player = $('videoPlayer');
+  if (loader) loader.hidden = kind !== 'loading';
+  if (err) err.hidden = kind !== 'error';
+  if (player) player.hidden = kind !== 'video';
+}
+
+async function startVideoPlayback() {
+  const meta = state.videoMeta;
+  if (!meta) return;
+  const token = ++state.videoToken;
+  const video = $('videoPlayer');
+  const loaderText = $('videoLoaderText');
+  if (loaderText) loaderText.textContent = state.videoRetry > 0 ? 'Обновляем ссылку на видео…' : 'Загружаем видео…';
+  setVideoLoading('loading');
+
+  let info;
+  try {
+    info = await loadVideoInfo(meta.url, { fresh: state.videoRetry > 0 });
+  } catch {
+    if (!state.videoOpen || token !== state.videoToken) return;
+    setVideoLoading('error');
+    return;
+  }
+  if (!state.videoOpen || token !== state.videoToken || !info || !info.play) return;
+
+  try {
+    if (info.cover) video.poster = info.cover;
+    else video.removeAttribute('poster');
+    video.src = info.play;
+    video.load();
+  } catch {
+    setVideoLoading('error');
+    return;
+  }
+  setVideoLoading('video');
+  try {
+    const p = video.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch {
+    /* если автозапуск не сработал, остаются нативные контролы */
+  }
+}
+
+function openVideo({ url, label, author, title, trigger }) {
+  if (!url) return;
+  if (state.videoOpen) closeVideo();
+  const modal = $('videoModal');
+  const video = $('videoPlayer');
+  state.videoOpen = true;
+  state.videoTrigger = trigger || null;
+  state.videoMeta = { url, label: label || 'Видео', author: author || '', title: title || '' };
+  state.videoRetry = 0;
+
+  $('videoLabel').textContent = state.videoMeta.label;
+  $('videoAuthor').textContent = author ? `@${author}` : '';
+  const titleEl = $('videoTitle');
+  titleEl.textContent = title || '';
+  titleEl.hidden = !title;
+  $('videoOpenLink').href = url;
+
+  try {
+    video.pause();
+  } catch {
+    /* ignore */
+  }
+  video.removeAttribute('src');
+  video.removeAttribute('poster');
+  try {
+    video.load();
+  } catch {
+    /* ignore */
+  }
+  setVideoLoading('loading');
+  setSoundPanel(false);
+  modal.hidden = false;
+  music.duck(true);
+  const closeBtn = $('videoClose');
+  if (closeBtn) closeBtn.focus({ preventScroll: true });
+  startVideoPlayback();
+}
+
+function closeVideo() {
+  if (!state.videoOpen) return;
+  const modal = $('videoModal');
+  const video = $('videoPlayer');
+  state.videoOpen = false;
+  state.videoMeta = null;
+  state.videoToken++;
+  try {
+    video.pause();
+  } catch {
+    /* ignore */
+  }
+  video.removeAttribute('src');
+  video.removeAttribute('poster');
+  try {
+    video.load();
+  } catch {
+    /* ignore */
+  }
+  setVideoLoading('loading');
+  modal.hidden = true;
+  music.duck(false);
+  const trg = state.videoTrigger;
+  state.videoTrigger = null;
+  if (trg && trg.isConnected && typeof trg.focus === 'function') trg.focus({ preventScroll: true });
+}
+
+function handleVideoError() {
+  if (!state.videoOpen || !state.videoMeta) return;
+  const video = $('videoPlayer');
+  if (!video.getAttribute('src')) return;
+  if (state.videoRetry < 1) {
+    state.videoRetry++;
+    video.removeAttribute('src');
+    try {
+      video.load();
+    } catch {
+      /* ignore */
+    }
+    startVideoPlayback();
+  } else {
+    setVideoLoading('error');
+  }
+}
+
+function setImgReady(img, url, onError) {
+  if (!img || !url) return;
+  img.hidden = true;
+  img.loading = 'eager';
+  img.onload = () => {
+    img.hidden = false;
+  };
+  img.onerror = () => {
+    img.hidden = true;
+    if (onError) onError();
+  };
+  img.src = url;
+}
+
+async function hydrateCreatorAvatar(img, name, link) {
+  if (!img.isConnected || img.dataset.loading === '1') return;
+  img.dataset.loading = '1';
+  try {
+    const url = await getCreatorAvatar(name, link);
+    if (!img.isConnected) return;
+    setImgReady(img, url, () => {
+      delete img.dataset.loading;
+      forgetAvatar(name);
+    });
+  } catch {
+    // Сервис недоступен — остаётся градиент с буквой; при следующем заходе попробуем снова
+    delete img.dataset.loading;
+  }
+}
+
+async function hydrateWatchCard(card) {
+  if (!card.isConnected || card.dataset.loading === '1') return;
+  const url = safeTikTokUrl(card.dataset.watchUrl);
+  if (!url) return;
+  card.dataset.loading = '1';
+  try {
+    const info = await loadVideoInfo(url);
+    if (!card.isConnected) return;
+    const cover = card.querySelector('.tl-cover');
+    const ava = card.querySelector('.tl-ava-img');
+    if (cover && info.cover) setImgReady(cover, info.cover);
+    if (ava && info.avatar) setImgReady(ava, info.avatar);
+  } catch {
+    // Заглушка с кнопкой и ссылка на TikTok остаются
+    delete card.dataset.loading;
+  }
+}
+
+function hydrateSlide(root, slide) {
+  if (slide.id === 'creators') {
+    root.querySelectorAll('.c-ava-img[data-avatar-link]').forEach((img) => {
+      const link = safeTikTokUrl(img.dataset.avatarLink);
+      const name = img.dataset.avatarName || '';
+      if (link && name) hydrateCreatorAvatar(img, name, link);
+    });
+  } else if (slide.id === 'firstlast') {
+    root.querySelectorAll('.tl-card[data-watch-url]').forEach((card) => hydrateWatchCard(card));
+  }
 }
 
 // ---------- Загрузка и разбор файлов ----------
@@ -268,6 +522,8 @@ function renderSlide(index, dir = 1) {
   $('nextBtn').disabled = index === state.slides.length - 1;
   updateSegments();
   animateCounters(el);
+  hydrateSlide(el, slide);
+  music.setSlide(slide.id);
 
   clearTimeout(confettiTimer);
   if (slide.confetti && confetti) {
@@ -287,15 +543,22 @@ function openRecap({ stats, demo, username }) {
   state.meta = { demo: !!demo, username: username || '' };
   state.slides = buildSlides(stats, { demo: !!demo, username: state.meta.username });
   state.index = 0;
+  closeVideo();
   buildSegments();
   showScreen('recap');
   renderSlide(0, 1);
+  music.start();
+  setSoundPanel(false);
+  syncSoundUi();
   if (!$('stage').hasAttribute('tabindex')) $('stage').setAttribute('tabindex', '-1');
   $('stage').focus({ preventScroll: true });
 }
 
 function closeRecap() {
   if (document.body.dataset.screen !== 'recap') return;
+  closeVideo();
+  setSoundPanel(false);
+  music.stop();
   showScreen('landing');
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
@@ -372,7 +635,15 @@ function init() {
     const btn = e.target.closest('[data-action]');
     if (!btn || !state.stats) return;
     const action = btn.dataset.action;
-    if (action === 'card') {
+    if (action === 'play-video') {
+      openVideo({
+        url: btn.dataset.mediaUrl,
+        label: btn.dataset.mediaLabel,
+        author: btn.dataset.mediaAuthor,
+        title: btn.dataset.mediaTitle,
+        trigger: btn,
+      });
+    } else if (action === 'card') {
       if (btn.disabled) return;
       const original = btn.innerHTML;
       btn.disabled = true;
@@ -399,12 +670,64 @@ function init() {
     }
   });
 
+  // ---------- Музыка: кнопка, панель, громкость ----------
+  syncSoundUi();
+  $('soundBtn').addEventListener('click', () => {
+    music.unlock();
+    setSoundPanel(!soundPanelOpen);
+  });
+  $('muteBtn').addEventListener('click', () => {
+    music.unlock();
+    music.toggleMuted();
+  });
+  $('soundRange').addEventListener('input', (e) => {
+    const value = Number(e.target.value);
+    if (!Number.isFinite(value)) return;
+    music.unlock();
+    if (music.isMuted() && value > 0) music.setMuted(false);
+    music.setVolume(value / 100);
+  });
+  // Звук можно включить только после жеста пользователя — ловим первый клик/тап/клавишу
+  const unlockMusic = () => {
+    if (document.body.dataset.screen === 'recap') music.unlock();
+  };
+  window.addEventListener('pointerdown', unlockMusic, { passive: true });
+  window.addEventListener('keydown', unlockMusic, { passive: true });
+
+  // Клик вне панели звука закрывает её
+  document.addEventListener('click', (e) => {
+    if (soundPanelOpen && !e.target.closest('#soundBox')) setSoundPanel(false);
+  });
+
+  // ---------- Окно просмотра видео ----------
+  $('videoClose').addEventListener('click', closeVideo);
+  $('videoModal').addEventListener('click', (e) => {
+    if (e.target.closest('[data-video-close]')) closeVideo();
+  });
+  $('videoPlayer').addEventListener('error', handleVideoError);
+  const videoRetryBtn = $('videoRetry');
+  if (videoRetryBtn) {
+    videoRetryBtn.addEventListener('click', () => {
+      if (!state.videoOpen || !state.videoMeta) return;
+      state.videoRetry++;
+      startVideoPlayback();
+    });
+  }
+
   // Клавиатура
   window.addEventListener('keydown', (e) => {
     if (document.body.dataset.screen !== 'recap') return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = (e.target && e.target.tagName ? e.target.tagName : '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (state.videoOpen) {
+      // В окне видео не листаем слайды: Escape закрывает окно, остальное — нативное управление плеером
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeVideo();
+      }
+      return;
+    }
+    if ((tag === 'input' || tag === 'textarea' || tag === 'select') && e.key !== 'Escape') return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') {
       e.preventDefault();
       goTo(state.index + 1);
@@ -421,9 +744,19 @@ function init() {
     } else if (e.key === 'End') {
       e.preventDefault();
       goTo(state.slides.length - 1);
+    } else if (e.key === 'm' || e.key === 'M' || e.key === 'ь' || e.key === 'Ь') {
+      // кириллическая раскладка тоже работает
+      e.preventDefault();
+      music.unlock();
+      music.toggleMuted();
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      closeRecap();
+      if (soundPanelOpen) {
+        setSoundPanel(false);
+        $('soundBtn').focus({ preventScroll: true });
+      } else {
+        closeRecap();
+      }
     }
   });
 
@@ -433,7 +766,7 @@ function init() {
   slidesEl.addEventListener(
     'touchstart',
     (e) => {
-      if (e.touches.length !== 1) {
+      if (state.videoOpen || e.touches.length !== 1) {
         touch = null;
         return;
       }
@@ -445,7 +778,7 @@ function init() {
   slidesEl.addEventListener(
     'touchend',
     (e) => {
-      if (!touch) return;
+      if (!touch || state.videoOpen) return;
       const t = e.changedTouches[0];
       const dx = t.clientX - touch.x;
       const dy = t.clientY - touch.y;
