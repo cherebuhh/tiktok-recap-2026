@@ -268,6 +268,12 @@
   transform: scale(0.93);
 }
 
+.icon-btn--close:hover {
+  background: rgba(254, 44, 85, 0.22);
+  border-color: rgba(254, 44, 85, 0.45);
+  color: #fff;
+}
+
 /* ---------- Область слайдов ---------- */
 
 .slides {
