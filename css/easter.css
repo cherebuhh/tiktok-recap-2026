@@ -1,0 +1,409 @@
+/* ==========================================================================
+   Пасхалка на главной: персонаж со звуком, взрыв и поздравление с Новым годом
+   ========================================================================== */
+
+.egg {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 35;
+  width: 104px;
+  height: 104px;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: eggFloat 4.8s ease-in-out infinite;
+}
+
+.egg-bubble {
+  position: absolute;
+  right: 76%;
+  bottom: 70%;
+  padding: 7px 11px;
+  border-radius: 14px 14px 4px 14px;
+  background: rgba(16, 16, 28, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.85), 0 0 22px -12px rgba(37, 244, 238, 0.7);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(6px) scale(0.9);
+  transform-origin: 100% 100%;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.egg-bubble:empty {
+  display: none;
+}
+
+.egg-bubble.show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.egg-btn {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 62%, rgba(37, 244, 238, 0.2), rgba(124, 92, 255, 0.08) 55%, transparent 72%);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.18s ease, filter 0.2s ease;
+  filter: drop-shadow(0 14px 16px rgba(0, 0, 0, 0.55));
+}
+
+.egg-btn:hover {
+  transform: scale(1.06) rotate(-2deg);
+}
+
+.egg-btn:active {
+  transform: scale(0.94);
+}
+
+.egg-btn:focus-visible {
+  outline: 2px solid #25f4ee;
+  outline-offset: 3px;
+}
+
+.egg-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  transition: filter 0.25s ease;
+}
+
+.egg--warm .egg-img {
+  filter: drop-shadow(0 0 15px rgba(255, 209, 102, 0.7));
+}
+
+.egg--hot .egg-btn {
+  animation: eggRumble 0.18s linear infinite;
+}
+
+.egg--hot .egg-img {
+  filter: drop-shadow(0 0 21px rgba(254, 44, 85, 0.9));
+}
+
+.egg-btn.is-pop .egg-img {
+  animation: eggPop 0.26s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.egg.is-boom {
+  animation: none;
+}
+
+.egg.is-boom .egg-btn {
+  animation: none;
+  cursor: default;
+}
+
+.egg.is-boom .egg-img {
+  animation: eggBoom 0.52s cubic-bezier(0.25, 0.8, 0.3, 1) forwards;
+}
+
+.egg.is-back .egg-btn {
+  animation: eggBack 0.55s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+/* ---------- Частицы взрыва ---------- */
+
+.egg-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.egg-ring {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 30px rgba(255, 209, 102, 0.8);
+  animation: eggRing 0.6s ease-out forwards;
+}
+
+.egg-shard {
+  position: absolute;
+  width: var(--s, 8px);
+  height: var(--s, 8px);
+  margin: calc(var(--s, 8px) / -2) 0 0 calc(var(--s, 8px) / -2);
+  border-radius: 2px;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
+  animation: eggShard 0.9s cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+}
+
+/* ---------- Поздравление ---------- */
+
+body.ny-open {
+  overflow: hidden;
+}
+
+.ny-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 45%, rgba(254, 44, 85, 0.16), rgba(6, 6, 11, 0.76) 58%, rgba(6, 6, 11, 0.9));
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  animation: nyFade 0.25s ease both;
+}
+
+.ny-card {
+  position: relative;
+  width: min(360px, 100%);
+  padding: 30px 26px 26px;
+  border-radius: 30px;
+  text-align: center;
+  overflow: hidden;
+  background:
+    radial-gradient(100% 70% at 50% 0%, rgba(37, 244, 238, 0.2), transparent 60%),
+    radial-gradient(100% 70% at 50% 100%, rgba(254, 44, 85, 0.24), transparent 60%),
+    linear-gradient(180deg, #171727, #0c0c16);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 40px 90px -24px rgba(0, 0, 0, 0.9), 0 0 60px -24px rgba(37, 244, 238, 0.55);
+  animation: nyCardIn 0.42s cubic-bezier(0.2, 0.85, 0.25, 1) both;
+}
+
+.ny-spark {
+  position: absolute;
+  font-size: 15px;
+  line-height: 1;
+  color: #ffd166;
+  opacity: 0.85;
+  animation: nyTwinkle 2.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.ny-spark--1 {
+  top: 22px;
+  left: 28px;
+}
+
+.ny-spark--2 {
+  top: 54px;
+  right: 30px;
+  color: #25f4ee;
+  font-size: 11px;
+  animation-delay: -0.9s;
+}
+
+.ny-spark--3 {
+  bottom: 84px;
+  left: 24px;
+  color: #fe2c55;
+  font-size: 12px;
+  animation-delay: -1.5s;
+}
+
+.ny-ico {
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+  line-height: 1;
+  background:
+    radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.38), transparent 55%),
+    linear-gradient(135deg, #25f4ee, #7c5cff 50%, #fe2c55);
+  box-shadow: 0 18px 40px -14px rgba(254, 44, 85, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  animation: nyTree 2.8s ease-in-out infinite;
+}
+
+.ny-kicker {
+  margin-bottom: 8px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #25f4ee;
+}
+
+.ny-title {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(25px, 6vw, 32px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: #fff;
+  text-wrap: balance;
+}
+
+.ny-text {
+  max-width: 270px;
+  margin: 0 auto 22px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.72);
+  text-wrap: pretty;
+}
+
+.ny-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 150px;
+  padding: 12px 26px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #25f4ee, #7c5cff 52%, #fe2c55);
+  color: #fff;
+  font-family: var(--font-body);
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: 0 16px 36px -14px rgba(254, 44, 85, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.18s ease, filter 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ny-close:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.ny-close:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.ny-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+/* ---------- Анимации ---------- */
+
+@keyframes eggFloat {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-8px) rotate(1.5deg); }
+}
+
+@keyframes eggRumble {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  25% { transform: translate(-2px, 1px) rotate(-2.5deg); }
+  75% { transform: translate(2px, -1px) rotate(2.5deg); }
+}
+
+@keyframes eggPop {
+  0% { transform: scale(1) rotate(0); }
+  40% { transform: scale(1.12) rotate(-4deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@keyframes eggBoom {
+  0% { transform: scale(1) rotate(0); opacity: 1; filter: brightness(1); }
+  35% { transform: scale(1.28) rotate(-8deg); opacity: 1; filter: brightness(2.2) saturate(1.5); }
+  100% { transform: scale(0.1) rotate(18deg); opacity: 0; filter: brightness(3); }
+}
+
+@keyframes eggBack {
+  0% { transform: scale(0.2) rotate(-20deg); opacity: 0; }
+  60% { transform: scale(1.1) rotate(4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+
+@keyframes eggRing {
+  0% { transform: scale(0.3); opacity: 1; }
+  100% { transform: scale(4.2); opacity: 0; }
+}
+
+@keyframes eggShard {
+  0% { transform: translate(0, 0) rotate(0) scale(1); opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translate(var(--dx, 0), var(--dy, 0)) rotate(var(--rot, 0deg)) scale(0.35); opacity: 0; }
+}
+
+@keyframes nyFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes nyCardIn {
+  from { opacity: 0; transform: translateY(20px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes nyTree {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-5px) rotate(3deg); }
+}
+
+@keyframes nyTwinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+/* ---------- Адаптив ---------- */
+
+@media (max-width: 640px) {
+  .egg {
+    width: 80px;
+    height: 80px;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .egg-bubble {
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+
+  .ny-card {
+    padding: 26px 20px 22px;
+    border-radius: 26px;
+  }
+
+  .ny-ico {
+    width: 74px;
+    height: 74px;
+    font-size: 35px;
+    margin-bottom: 14px;
+  }
+}
+
+/* ---------- prefers-reduced-motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .egg,
+  .egg-btn,
+  .egg-img,
+  .egg--hot .egg-btn,
+  .ny-modal,
+  .ny-card,
+  .ny-ico,
+  .ny-spark,
+  .egg-shard,
+  .egg-ring {
+    animation: none !important;
+  }
+
+  .egg-bubble,
+  .egg-btn,
+  .egg-img,
+  .ny-close {
+    transition: none;
+  }
+
+  .egg.is-boom .egg-img {
+    opacity: 0;
+  }
+}

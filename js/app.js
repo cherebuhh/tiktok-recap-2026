@@ -10,6 +10,7 @@ import { downloadShareCard, shareRecap } from './share.js';
 import { fmtNum, safeTikTokUrl, initialOf, truncate } from './format.js';
 import { getVideoInfo, getCreatorAvatar, forgetAvatar } from './tiktok.js';
 import { createMusicPlayer } from './music.js';
+import { createEasterEgg } from './easter.js';
 
 const SITE_URL = 'https://cherebuhh.github.io/tiktok-recap-2026/';
 const $ = (id) => document.getElementById(id);
@@ -36,6 +37,7 @@ const state = {
 let toastTimer = 0;
 let confettiTimer = 0;
 let confetti = null;
+let easterEgg = null;
 let soundPanelOpen = false;
 
 // Кэш обещаний по публичным ссылкам, чтобы не дёргать сервис повторно при перелистывании
@@ -71,6 +73,9 @@ function showScreen(name) {
     setSoundPanel(false);
     music.stop();
   }
+  if (easterEgg) easterEgg.close();
+  const egg = $('egg');
+  if (egg) egg.hidden = name !== 'landing';
   document.body.dataset.screen = name;
   document.documentElement.classList.toggle('is-recap', name === 'recap');
   $('landing').hidden = name !== 'landing';
@@ -726,6 +731,7 @@ function closeRecap() {
 
 function init() {
   confetti = createConfetti($('confetti'));
+  easterEgg = createEasterEgg();
   showScreen('landing');
 
   const fileInput = $('fileInput');

@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/landing.css">
+  <link rel="stylesheet" href="css/easter.css">
   <link rel="stylesheet" href="css/recap.css">
   <link rel="stylesheet" href="css/recap-slides.css">
   <link rel="stylesheet" href="css/recap-slides2.css">
@@ -209,6 +210,14 @@
         </div>
       </div>
     </section>
+
+    <!-- Пасхалка: персонаж на главной -->
+    <div id="egg" class="egg">
+      <span id="eggBubble" class="egg-bubble" aria-hidden="true"></span>
+      <button id="eggBtn" type="button" class="egg-btn" aria-label="Персонаж-пасхалка: нажми несколько раз" title="Нажми несколько раз 👀">
+        <img class="egg-img" src="assets/easter/konata.png" alt="" width="120" height="120" draggable="false">
+      </button>
+    </div>
   </main>
 
   <!-- Подвал -->
@@ -220,6 +229,22 @@
     <p class="footer-note">Неофициальный проект. Не связан с TikTok, ByteDance и их партнёрами. TikTok — товарный знак ByteDance Ltd.</p>
     <p class="footer-note footer-note--muted">Данные обрабатываются локально в твоём браузере и не покидают устройство. Видео, обложки и аватарки загружаются по публичным ссылкам через сервис tikwm.com. <a href="https://github.com/cherebuhh/tiktok-recap-2026" target="_blank" rel="noopener noreferrer">Исходный код на GitHub <span aria-hidden="true">↗</span></a></p>
   </footer>
+
+  <!-- Взрыв пасхалки и поздравление с Новым годом -->
+  <div id="eggFx" class="egg-fx" aria-hidden="true"></div>
+  <div id="nyModal" class="ny-modal" role="dialog" aria-modal="true" aria-labelledby="nyTitle" hidden>
+    <div class="ny-card">
+      <span class="ny-spark ny-spark--1" aria-hidden="true">✦</span>
+      <span class="ny-spark ny-spark--2" aria-hidden="true">✦</span>
+      <span class="ny-spark ny-spark--3" aria-hidden="true">✧</span>
+      <div class="ny-ico" aria-hidden="true">🎄</div>
+      <p class="ny-kicker">Пасхалка найдена</p>
+      <h2 id="nyTitle" class="ny-title">С Новым годом!</h2>
+      <p class="ny-text">Пусть новый год будет добрым, а лента — только в радость.</p>
+      <button id="nyClose" type="button" class="ny-close">Круто!</button>
+    </div>
+  </div>
+  <audio id="eggSound" src="assets/easter/popue.mp3" preload="auto"></audio>
 
   <!-- Recap (сторис) -->
   <section id="recap" class="recap" aria-label="TikTok Recap" hidden>
