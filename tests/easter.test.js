@@ -100,6 +100,7 @@ test('пасхалка: картинка и звуки лежат локальн
 
   const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('css/easter.css'));
+  assert.match(html, /href="css\/easter\.css\?v=[\w.-]+"/, 'стили пасхалки подключены с версией против старого кэша');
   assert.ok(html.includes('assets/easter/konata.png'));
   assert.ok(html.includes('assets/easter/popue.mp3'));
   assert.ok(html.includes('id="eggBoomSound"'));
@@ -110,7 +111,7 @@ test('пасхалка: картинка и звуки лежат локальн
   assert.ok(html.includes('С Новым годом!'));
   assert.ok(html.includes('class="ny-more"'));
   assert.ok(html.includes('На сайте есть ещё пасхалки'));
-  assert.ok(/<script[^>]+src="js\/app\.js"[^>]*type="module"|<script[^>]+type="module"[^>]+src="js\/app\.js"/.test(html));
+  assert.ok(/<script[^>]+src="js\/app\.js(?:\?[^"]*)?"[^>]*type="module"|<script[^>]+type="module"[^>]+src="js\/app\.js(?:\?[^"]*)?"/.test(html));
 
   const app = readFileSync(join(ROOT, 'js/app.js'), 'utf8');
   assert.ok(app.includes("from './easter.js'"));
