@@ -4,7 +4,13 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { EGG_CLICKS_TO_BOOM, eggPhraseFor, eggPitch } from '../js/easter.js';
+import {
+  EGG_CLICKS_TO_BOOM,
+  EGG_POP_VOICES,
+  EGG_BOOM_VOICES,
+  eggPhraseFor,
+  eggPitch,
+} from '../js/easter.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(ROOT, rel));
@@ -37,7 +43,50 @@ test('пасхалка: тон звука растёт с нажатиями и 
   assert.equal(eggPitch(100), 1.5);
 });
 
-test('пасхалка: картинка и звук лежат локально и подключены на главной', () => {
+test('пасхалка: голосов хватает на все клики и отдельный звук взрыва', () => {
+  // Каждый клик до взрыва включительно получает свой голос, звук не обрывается.
+  assert.ok(EGG_POP_VOICES >= EGG_CLICKS_TO_BOOM + 1);
+  assert.ok(EGG_BOOM_VOICES >= 1);
+});
+
+test('пасхалка: звук взрыва — локальный WAV с громким началом и затухающим хвостом', () => {
+  const wav = read('assets/easter/boom.wav');
+  assert.equal(wav.subarray(0, 4).toString('latin1'), 'RIFF');
+  assert.equal(wav.subarray(8, 12).toString('latin1'), 'WAVE');
+  assert.equal(wav.subarray(12, 16).toString('latin1'), 'fmt ');
+  assert.equal(wav.readUInt16LE(20), 1, 'PCM');
+  assert.equal(wav.readUInt16LE(22), 1, 'моно');
+  assert.equal(wav.readUInt32LE(24), 44100);
+  assert.equal(wav.readUInt16LE(34), 16, '16 бит');
+  assert.equal(wav.subarray(36, 40).toString('latin1'), 'data');
+  const dataBytes = wav.readUInt32LE(40);
+  assert.equal(dataBytes, wav.length - 44);
+  const frames = dataBytes / 2;
+  const duration = frames / 44100;
+  assert.ok(duration >= 1.0 && duration <= 2.0, `длительность ${duration}`);
+
+  const sample = (i) => wav.readInt16LE(44 + i * 2) / 32768;
+  let peak = 0;
+  for (let i = 0; i < frames; i++) peak = Math.max(peak, Math.abs(sample(i)));
+  assert.ok(peak > 0.7 && peak <= 0.96, `пик ${peak}`);
+
+  const rms = (fromSec, toSec) => {
+    const a = Math.floor(fromSec * 44100);
+    const b = Math.min(frames, Math.floor(toSec * 44100));
+    let sum = 0;
+    for (let i = a; i < b; i++) sum += sample(i) ** 2;
+    return Math.sqrt(sum / Math.max(1, b - a));
+  };
+  const onset = rms(0, 0.08);
+  const body = rms(0.08, 0.35);
+  const tail = rms(0.85, 1.2);
+  assert.ok(onset > 0.25, `громкое начало: ${onset}`);
+  assert.ok(body < onset, 'после пика звук затухает');
+  assert.ok(tail < body * 0.5, 'хвост тише основной части');
+  assert.ok(Math.abs(sample(0)) < 0.01 && Math.abs(sample(frames - 1)) < 0.01, 'без щелчков на краях');
+});
+
+test('пасхалка: картинка и звуки лежат локально и подключены на главной', () => {
   const img = read('assets/easter/konata.png');
   assert.equal(img.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'PNG-сигнатура');
   assert.equal(img.readUInt32BE(16), 240);
@@ -53,6 +102,9 @@ test('пасхалка: картинка и звук лежат локально
   assert.ok(html.includes('css/easter.css'));
   assert.ok(html.includes('assets/easter/konata.png'));
   assert.ok(html.includes('assets/easter/popue.mp3'));
+  assert.ok(html.includes('id="eggBoomSound"'));
+  assert.ok(html.includes('assets/easter/boom.wav'));
+  assert.ok(html.includes('id="eggVoicePool"'));
   assert.ok(html.includes('id="eggBtn"'));
   assert.ok(html.includes('id="nyModal"'));
   assert.ok(html.includes('С Новым годом!'));

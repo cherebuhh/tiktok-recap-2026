@@ -244,7 +244,9 @@
       <button id="nyClose" type="button" class="ny-close">Круто!</button>
     </div>
   </div>
-  <audio id="eggSound" src="assets/easter/popue.mp3" preload="auto"></audio>
+  <audio id="eggSound" data-egg-voice="pop" src="assets/easter/popue.mp3" preload="auto"></audio>
+  <audio id="eggBoomSound" data-egg-voice="boom" src="assets/easter/boom.wav" preload="auto"></audio>
+  <div id="eggVoicePool" hidden></div>
 
   <!-- Recap (сторис) -->
   <section id="recap" class="recap" aria-label="TikTok Recap" hidden>

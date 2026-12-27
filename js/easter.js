@@ -2,6 +2,9 @@
 // нажатий и короткое поздравление с Новым годом.
 
 export const EGG_CLICKS_TO_BOOM = 8;
+// Голоса для наложенных звуков: клики не обрывают друг друга, на взрыв есть отдельный голос.
+export const EGG_POP_VOICES = 10;
+export const EGG_BOOM_VOICES = 2;
 
 const PHRASES = ['Ня!', 'Ещё!', 'Хи-хи', 'Ня-ня!', 'Ой-ой…', 'Щас рванёт…', 'Ещё чуть-чуть!'];
 const BURST_COLORS = ['#25f4ee', '#fe2c55', '#ffd166', '#ffffff', '#7c5cff', '#a3ff3c'];
@@ -27,7 +30,53 @@ export function createEasterEgg() {
   const modal = document.getElementById('nyModal');
   const closeBtn = document.getElementById('nyClose');
   const sound = document.getElementById('eggSound');
+  const boomSound = document.getElementById('eggBoomSound');
+  const voiceHost = document.getElementById('eggVoicePool');
   if (!root || !btn || !modal) return { close() {} };
+
+  function makePool(source, kind, size) {
+    const voices = [];
+    const src = source ? source.getAttribute('src') : '';
+    if (source) {
+      source.dataset.eggVoice = kind;
+      voices.push(source);
+    }
+    if (src) {
+      for (let i = voices.length; i < size; i++) {
+        try {
+          const v = new Audio();
+          v.preload = 'auto';
+          v.dataset.eggVoice = kind;
+          v.src = src;
+          v.load();
+          if (voiceHost) voiceHost.appendChild(v);
+          voices.push(v);
+        } catch {
+          break;
+        }
+      }
+    }
+    return { voices, next: 0 };
+  }
+
+  function playVoice(pool, rate = 1) {
+    const voices = pool.voices;
+    if (!voices.length) return;
+    const voice = voices[pool.next % voices.length];
+    pool.next = (pool.next + 1) % voices.length;
+    try {
+      voice.pause();
+      voice.currentTime = 0;
+      voice.playbackRate = Math.min(2, Math.max(0.5, rate));
+      const p = voice.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      /* звук не критичен для пасхалки */
+    }
+  }
+
+  const popPool = makePool(sound, 'pop', EGG_POP_VOICES);
+  const boomPool = makePool(boomSound, 'boom', EGG_BOOM_VOICES);
 
   let clicks = 0;
   let boomTimer = 0;
@@ -50,16 +99,11 @@ export function createEasterEgg() {
   }
 
   function playSound(rate = 1) {
-    if (!sound) return;
-    try {
-      sound.pause();
-      sound.currentTime = 0;
-      sound.playbackRate = Math.min(2, Math.max(0.5, rate));
-      const p = sound.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    } catch {
-      /* звук не критичен для пасхалки */
-    }
+    playVoice(popPool, rate);
+  }
+
+  function playBoom() {
+    playVoice(boomPool, 1);
   }
 
   function pop() {
@@ -119,14 +163,17 @@ export function createEasterEgg() {
       bubble.classList.remove('show');
       bubble.textContent = '';
     }
-    try {
-      if (sound) {
-        sound.pause();
-        sound.currentTime = 0;
-        sound.playbackRate = 1;
+    for (const pool of [popPool, boomPool]) {
+      pool.next = 0;
+      for (const voice of pool.voices) {
+        try {
+          voice.pause();
+          voice.currentTime = 0;
+          voice.playbackRate = 1;
+        } catch {
+          /* ignore */
+        }
       }
-    } catch {
-      /* ignore */
     }
   }
 
@@ -154,6 +201,7 @@ export function createEasterEgg() {
     btn.disabled = true;
     setBubble(eggPhraseFor(EGG_CLICKS_TO_BOOM));
     playSound(0.72);
+    playBoom();
     blast();
     boomTimer = setTimeout(openModal, 460);
   }
