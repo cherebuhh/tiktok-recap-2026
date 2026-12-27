@@ -118,3 +118,18 @@ test('пасхалка: картинка и звуки лежат локальн
   assert.ok(app.includes('createEasterEgg()'));
   assert.ok(existsSync(join(ROOT, 'css/easter.css')));
 });
+
+test('пасхалка: персонаж закреплён при прокрутке и не перекрывает подвал', () => {
+  const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+  const css = readFileSync(join(ROOT, 'css/easter.css'), 'utf8');
+  const egg = html.indexOf('id="egg"');
+  const mainEnd = html.indexOf('</main>');
+  const footer = html.indexOf('<footer');
+  assert.ok(egg > mainEnd && egg < footer, '#egg должен быть между </main> и подвалом, чтобы sticky считался от всей страницы');
+
+  const rule = css.match(/\.egg\s*\{[^}]*\}/);
+  assert.ok(rule, 'есть правило .egg');
+  assert.match(rule[0], /position:\s*sticky/);
+  assert.match(rule[0], /bottom:\s*max\(16px, env\(safe-area-inset-bottom\)\)/);
+  assert.match(rule[0], /margin:[^;]*auto/);
+});
