@@ -92,14 +92,19 @@ test('капча: спрайты персонажа и восьми кадров
   assert.equal(CAPTCHA_NOSE_FRAME_URLS.length, CAPTCHA_FRAMES);
   assert.deepEqual([...CAPTCHA_NOSE_FRAME_URLS], Array.from({ length: 8 }, (_, i) => `assets/easter/captcha/nose-${i}.webp`));
 
-  const kiwi = readWebp('assets/easter/captcha/kiwi.webp');
-  assert.equal(kiwi.width, 696);
-  assert.equal(kiwi.height, 968);
-  assert.equal(kiwi.alpha, true);
-  assert.ok(kiwi.bytes > 40_000 && kiwi.bytes < 160_000, `размер kiwi.webp: ${kiwi.bytes}`);
+  const sandych = readWebp('assets/easter/captcha/sandych.webp');
+  assert.equal(sandych.width, 696);
+  assert.equal(sandych.height, 968);
+  assert.equal(sandych.alpha, true);
+  assert.ok(sandych.bytes > 40_000 && sandych.bytes < 160_000, `размер sandych.webp: ${sandych.bytes}`);
+  assert.equal(
+    existsSync(join(ROOT, 'assets/easter/captcha/kiwi.webp')),
+    false,
+    'старый спрайт с нарисованным носом удалён — поверх ставится только вытягиваемый нос',
+  );
 
   const expectedHeights = [219, 252, 272, 285, 326, 329, 422, 481];
-  let total = kiwi.bytes;
+  let total = sandych.bytes;
   let prevHeight = 0;
   CAPTCHA_NOSE_FRAME_URLS.forEach((url, i) => {
     assert.ok(existsSync(join(ROOT, url)), `${url} существует`);
@@ -119,7 +124,7 @@ test('капча: разметка, тексты и стили подключе�
   const html = readText('index.html');
   assert.match(html, /href="css\/captcha\.css\?v=[\w.-]+"/, 'стили капчи подключены с версией против старого кэша');
   assert.match(html, /<script[^>]+src="js\/app\.js\?v=[\w.-]+"[^>]*><\/script>/, 'app.js подключён с версией');
-  assert.ok(!/\?v=20261227b/.test(html), 'старая версия ассетов не осталась в index.html');
+  assert.ok(!/\?v=20261227c/.test(html), 'старая версия ассетов не осталась в index.html');
 
   const modal = html.match(/<div id="captchaModal"[^>]*>/);
   assert.ok(modal, 'есть окно капчи');
@@ -129,8 +134,9 @@ test('капча: разметка, тексты и стили подключе�
   assert.match(modal[0], /hidden/);
   assert.ok(html.includes('Мы заметили подозрительную активность'), 'заголовок про подозрительную активность');
   assert.ok(/Пройди|пройти капчу|пройди капчу/i.test(html), 'просьба пройти капчу');
-  assert.ok(html.includes('Потяни персонажа за нос вниз') || html.includes('Потяни нос вниз'), 'подсказка про нос');
+  assert.ok(html.includes('Потяни Сандыча за нос вниз'), 'подсказка тянет Сандыча за нос');
   assert.ok(html.includes('Потяни нос вниз'));
+  assert.ok(/обезьянк/i.test(html) && html.includes('Сандыч'), 'персонажа зовут Сандыч, это обезьянка');
   assert.ok(html.includes('только в твоём браузере'), 'честное примечание про локальную обработку файлов');
   assert.ok(!/ыыы/i.test(html), 'в текстах сайта нет опечаток из имени исходного файла');
   assert.ok(!/подозрительн[а-я]* активность пройдите/i.test(html), 'текст грамматически исправлен');
@@ -154,8 +160,12 @@ test('капча: разметка, тексты и стили подключе�
   for (const id of requiredIds) {
     assert.ok(html.includes(`id="${id}"`), `в разметке есть #${id}`);
   }
-  assert.ok(html.includes('assets/easter/captcha/kiwi.webp'));
+  assert.ok(html.includes('assets/easter/captcha/sandych.webp'), 'база без носа — sandych.webp');
+  assert.ok(!html.includes('kiwi.webp'), 'старый спрайт с носом не используется');
   assert.ok(html.includes('assets/easter/captcha/nose-0.webp'));
+  const captchaBlock = html.slice(html.indexOf('id="captchaModal"'), html.indexOf('id="eggSound"'));
+  assert.ok(!/птиц/i.test(captchaBlock), 'в текстах капчи нет старой подписи про птицу');
+  assert.ok(/aria-label="Потянуть Сандыча за нос вниз и пройти проверку"/.test(captchaBlock), 'у кнопки носа есть имя с Сандычом');
   assert.ok(html.includes('role="progressbar"'), 'есть шкала натяжения для скринридеров');
   assert.match(html, /id="captchaNose"[^>]*aria-label="[^"]*нос[^"]*"/i, 'у кнопки носа есть доступное имя');
   assert.match(html, /id="captchaClose"[^>]*aria-label="[^"]*Закрыть[^"]*"/i, 'у крестика есть доступное имя');
@@ -175,6 +185,18 @@ test('капча: стили учитывают слои, перетаскива
   assert.match(noseRule[0], /touch-action:\s*none/, 'на телефоне перетаскивание носа не скроллит фон');
   assert.match(noseRule[0], /cursor:\s*grab/);
   assert.match(noseRule[0], /position:\s*absolute/);
+  const num = (re) => Number((noseRule[0].match(re) || [])[1]);
+  const noseLeft = num(/left:\s*([\d.]+)%/);
+  const noseTop = num(/top:\s*([\d.]+)%/);
+  const noseWidth = num(/width:\s*([\d.]+)%/);
+  const noseCenter = noseLeft + noseWidth / 2;
+  assert.ok(Math.abs(noseCenter - 52.87) < 0.05, `нос по центру мордочки Сандыча (${noseCenter.toFixed(2)}%)`);
+  assert.ok(noseTop > 22.5 && noseTop < 25, `нос крепится между глазами (${noseTop}%)`);
+  assert.ok(noseWidth > 22 && noseWidth < 28, `нос соразмерен мордочке (${noseWidth}%)`);
+  const gripRule = css.match(/\.captcha-grip\s*\{[^}]*\}/);
+  assert.ok(gripRule, 'есть правило .captcha-grip');
+  const gripLeft = Number((gripRule[0].match(/left:\s*([\d.]+)%/) || [])[1]);
+  assert.ok(Math.abs(gripLeft - noseCenter) < 0.05, 'подсказка-стрелка стоит по центру носа');
 
   const charRule = css.match(/\.captcha-char\s*\{[^}]*\}/);
   assert.ok(charRule, 'есть правило .captcha-char');
@@ -206,6 +228,8 @@ test('капча: перехватывает загрузку файлов до 
 test('капча: README описывает вторую пасхалку и локальные ассеты', () => {
   const readme = readText('README.md');
   assert.ok(readme.includes('assets/easter/captcha'), 'README упоминает папку спрайтов капчи');
+  assert.ok(readme.includes('sandych.webp'), 'README упоминает базу без носа');
+  assert.ok(readme.includes('Сандыч'), 'README называет персонажа по имени');
   assert.ok(/капч/i.test(readme), 'README описывает капчу');
   assert.ok(/нос/i.test(readme), 'README описывает перетаскивание носа');
 });

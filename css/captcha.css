@@ -165,13 +165,14 @@ body.captcha-open {
   -webkit-user-drag: none;
 }
 
-/* Нос — отдельная кнопка поверх клюва. Координаты подобраны под кадр kiwi.webp:
-   левый верхний угол носа (160×219) в системе координат персонажа (696×968). */
+/* Нос — отдельная кнопка поверх мордочки. Координаты подобраны под кадр sandych.webp:
+   левый верхний угол носа (160×219) в системе координат персонажа (696×968).
+   Центр носа — 52.87% ширины, верх — 23.55% высоты, ширина — 25.29% (176 px при базе 696 px). */
 .captcha-nose {
   position: absolute;
-  left: 49.93%;
-  top: 25.21%;
-  width: 22.99%;
+  left: 40.23%;
+  top: 23.55%;
+  width: 25.29%;
   height: auto;
   margin: 0;
   padding: 0;
@@ -223,8 +224,8 @@ body.captcha-open {
 .captcha-grip {
   position: absolute;
   z-index: 2;
-  left: 61.35%;
-  top: 43%;
+  left: 52.87%;
+  top: 36%;
   display: grid;
   place-items: center;
   width: 30px;
