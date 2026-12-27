@@ -15,14 +15,15 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/manrope-cyr.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/unbounded-cyr.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/fonts.css?v=20261227b">
-  <link rel="stylesheet" href="css/base.css?v=20261227b">
-  <link rel="stylesheet" href="css/landing.css?v=20261227b">
-  <link rel="stylesheet" href="css/easter.css?v=20261227b">
-  <link rel="stylesheet" href="css/recap.css?v=20261227b">
-  <link rel="stylesheet" href="css/recap-slides.css?v=20261227b">
-  <link rel="stylesheet" href="css/recap-slides2.css?v=20261227b">
-  <script type="module" src="js/app.js?v=20261227b"></script>
+  <link rel="stylesheet" href="css/fonts.css?v=20261227c">
+  <link rel="stylesheet" href="css/base.css?v=20261227c">
+  <link rel="stylesheet" href="css/landing.css?v=20261227c">
+  <link rel="stylesheet" href="css/easter.css?v=20261227c">
+  <link rel="stylesheet" href="css/captcha.css?v=20261227c">
+  <link rel="stylesheet" href="css/recap.css?v=20261227c">
+  <link rel="stylesheet" href="css/recap-slides.css?v=20261227c">
+  <link rel="stylesheet" href="css/recap-slides2.css?v=20261227c">
+  <script type="module" src="js/app.js?v=20261227c"></script>
 </head>
 <body data-screen="landing">
 
@@ -243,6 +244,36 @@
       <p class="ny-text">Пусть новый год будет добрым, а лента — только в радость.</p>
       <p class="ny-more">На сайте есть ещё пасхалки — поищи <span aria-hidden="true">👀</span></p>
       <button id="nyClose" type="button" class="ny-close">Круто!</button>
+    </div>
+  </div>
+  <!-- Пасхалка №2: шуточная капча перед загрузкой файла -->
+  <div id="captchaModal" class="captcha-modal" role="dialog" aria-modal="true" aria-labelledby="captchaTitle" aria-describedby="captchaText captchaNote" hidden>
+    <div class="captcha-card">
+      <button id="captchaClose" type="button" class="captcha-close" aria-label="Закрыть проверку" title="Закрыть (Esc)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <p class="captcha-kicker"><span class="captcha-dot" aria-hidden="true"></span> Проверка безопасности</p>
+      <h2 id="captchaTitle" class="captcha-title">Мы заметили подозрительную активность</h2>
+      <p id="captchaText" class="captcha-text">Поэтому сначала нужно пройти капчу. Потяни персонажа за нос вниз — и проверка засчитается.</p>
+      <div id="captchaStage" class="captcha-stage">
+        <div id="captchaChar" class="captcha-char">
+          <img class="captcha-char-img" src="assets/easter/captcha/kiwi.webp" alt="Персонаж капчи — птица с длинным носом" width="696" height="968" draggable="false">
+          <button id="captchaNose" type="button" class="captcha-nose" aria-label="Потянуть персонажа за нос вниз и пройти проверку" title="Потяни нос вниз">
+            <img id="captchaNoseImg" class="captcha-nose-img" src="assets/easter/captcha/nose-0.webp" alt="" width="160" height="219" draggable="false">
+          </button>
+          <span id="captchaGrip" class="captcha-grip" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v13"/><path d="m6.5 12.5 5.5 5.5 5.5-5.5"/></svg>
+          </span>
+          <span id="captchaDone" class="captcha-done" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+          </span>
+        </div>
+      </div>
+      <div id="captchaMeter" class="captcha-meter" role="progressbar" aria-label="Натяжение носа" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span id="captchaMeterFill" class="captcha-meter-fill"></span>
+      </div>
+      <p id="captchaHint" class="captcha-hint" aria-live="polite">Потяни нос вниз</p>
+      <p id="captchaNote" class="captcha-note">Это шуточная проверка: файлы, как и раньше, обрабатываются только в твоём браузере.</p>
     </div>
   </div>
   <audio id="eggSound" data-egg-voice="pop" src="assets/easter/popue.mp3" preload="auto"></audio>

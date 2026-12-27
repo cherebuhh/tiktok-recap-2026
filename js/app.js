@@ -11,6 +11,7 @@ import { fmtNum, safeTikTokUrl, initialOf, truncate } from './format.js';
 import { getVideoInfo, getCreatorAvatar, forgetAvatar } from './tiktok.js';
 import { createMusicPlayer } from './music.js';
 import { createEasterEgg } from './easter.js';
+import { createCaptcha } from './captcha.js';
 
 const SITE_URL = 'https://cherebuhh.github.io/tiktok-recap-2026/';
 const $ = (id) => document.getElementById(id);
@@ -38,6 +39,7 @@ let toastTimer = 0;
 let confettiTimer = 0;
 let confetti = null;
 let easterEgg = null;
+let captcha = null;
 let soundPanelOpen = false;
 
 // Кэш обещаний по публичным ссылкам, чтобы не дёргать сервис повторно при перелистывании
@@ -74,6 +76,7 @@ function showScreen(name) {
     music.stop();
   }
   if (easterEgg) easterEgg.close();
+  if (captcha) captcha.close();
   const egg = $('egg');
   if (egg) egg.hidden = name !== 'landing';
   document.body.dataset.screen = name;
@@ -732,10 +735,13 @@ function closeRecap() {
 function init() {
   confetti = createConfetti($('confetti'));
   easterEgg = createEasterEgg();
+  captcha = createCaptcha();
   showScreen('landing');
 
   const fileInput = $('fileInput');
-  const pickFile = () => fileInput.click();
+  const openFilePicker = () => fileInput.click();
+  // Загрузка файлов — триггер второй пасхалки: сначала шуточная капча, потом выбор файла.
+  const pickFile = () => captcha.require(openFilePicker);
 
   $('pickBtn').addEventListener('click', pickFile);
   $('dropzone').addEventListener('click', pickFile);
@@ -778,7 +784,10 @@ function init() {
     e.preventDefault();
     dragDepth = 0;
     document.body.classList.remove('is-dragging');
-    if (e.dataTransfer.files && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+    if (!captcha || captcha.isOpen()) return;
+    // Копируем FileList сразу: после события drop объект dataTransfer может опустеть.
+    const files = e.dataTransfer.files ? [...e.dataTransfer.files] : [];
+    if (files.length) captcha.require(() => handleFiles(files), { successDelay: 650 });
   });
 
   // Навигация по слайдам

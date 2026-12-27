@@ -1,0 +1,427 @@
+/* ==========================================================================
+   Пасхалка №2: шуточная капча перед загрузкой файла
+   ========================================================================== */
+
+body.captcha-open {
+  overflow: hidden;
+}
+
+.captcha-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 42%, rgba(255, 167, 102, 0.18), rgba(6, 6, 11, 0.78) 56%, rgba(6, 6, 11, 0.92));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  animation: captchaFade 0.22s ease both;
+}
+
+.captcha-card {
+  position: relative;
+  width: min(384px, 100%);
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 24px 22px 20px;
+  border-radius: 28px;
+  text-align: center;
+  background:
+    radial-gradient(90% 56% at 50% 0%, rgba(255, 167, 102, 0.2), transparent 62%),
+    radial-gradient(90% 56% at 50% 100%, rgba(37, 244, 238, 0.14), transparent 62%),
+    linear-gradient(180deg, #171727, #0c0c16);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 40px 90px -24px rgba(0, 0, 0, 0.9), 0 0 60px -24px rgba(255, 167, 102, 0.5);
+  animation: captchaCardIn 0.4s cubic-bezier(0.2, 0.85, 0.25, 1) both;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.captcha-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.82);
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.captcha-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  transform: rotate(90deg);
+}
+
+.captcha-close:active {
+  transform: rotate(90deg) scale(0.92);
+}
+
+.captcha-close:focus-visible {
+  outline: 2px solid #25f4ee;
+  outline-offset: 2px;
+}
+
+.captcha-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 7px;
+  padding: 0 30px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #ffcf9e;
+}
+
+.captcha-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fe2c55;
+  animation: captchaDot 1.6s ease-out infinite;
+}
+
+.captcha-title {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(20px, 5.2vw, 27px);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  color: #fff;
+  text-wrap: balance;
+}
+
+.captcha-text {
+  max-width: 300px;
+  margin: 0 auto 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.74);
+  text-wrap: pretty;
+}
+
+/* ---------- Сцена с персонажем ---------- */
+
+.captcha-stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: 2px 0 6px;
+}
+
+.captcha-stage::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 115%;
+  max-width: 320px;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 170, 100, 0.2), rgba(37, 244, 238, 0.06) 48%, transparent 68%);
+  pointer-events: none;
+}
+
+.captcha-char {
+  position: relative;
+  z-index: 1;
+  /* Высота персонажа зависит от ширины (пропорции 696×968); на низких экранах уменьшается. */
+  width: clamp(128px, min(44vw, 26vh), 190px);
+  aspect-ratio: 696 / 968;
+  filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.45));
+  transition: filter 0.2s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.captcha-char.is-success {
+  filter: drop-shadow(0 0 18px rgba(37, 244, 238, 0.55)) drop-shadow(0 18px 22px rgba(0, 0, 0, 0.45));
+  animation: captchaCheer 0.55s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.captcha-char-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Нос — отдельная кнопка поверх клюва. Координаты подобраны под кадр kiwi.webp:
+   левый верхний угол носа (160×219) в системе координат персонажа (696×968). */
+.captcha-nose {
+  position: absolute;
+  left: 49.93%;
+  top: 25.21%;
+  width: 22.99%;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0;
+  line-height: 0;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: filter 0.18s ease;
+}
+
+.captcha-nose:hover {
+  filter: drop-shadow(0 0 9px rgba(37, 244, 238, 0.65));
+}
+
+.captcha-nose:focus-visible {
+  outline: 2px solid #25f4ee;
+  outline-offset: 4px;
+  border-radius: 44% 44% 46% 46% / 16% 16% 24% 24%;
+}
+
+.captcha-nose.is-grabbing,
+.captcha-char.is-pulling .captcha-nose {
+  outline: none;
+  cursor: grabbing;
+  filter: drop-shadow(0 4px 10px rgba(254, 44, 85, 0.45));
+}
+
+.captcha-char.is-success .captcha-nose {
+  outline: none;
+  cursor: default;
+  pointer-events: none;
+  filter: none;
+}
+
+.captcha-nose-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.captcha-grip {
+  position: absolute;
+  z-index: 2;
+  left: 61.35%;
+  top: 43%;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(12, 12, 22, 0.82);
+  border: 1px solid rgba(37, 244, 238, 0.65);
+  color: #25f4ee;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.8), 0 0 18px -6px rgba(37, 244, 238, 0.85);
+  transform: translate(-50%, -50%);
+  opacity: 1;
+  pointer-events: none;
+  animation: captchaGrip 1.5s ease-in-out infinite;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.captcha-char.is-pulling .captcha-grip,
+.captcha-char.is-success .captcha-grip {
+  opacity: 0;
+  transform: translate(-50%, -20%) scale(0.7);
+  animation: none;
+}
+
+.captcha-done {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 40%;
+  display: grid;
+  place-items: center;
+  width: 25%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #25f4ee, #7c5cff 55%, #fe2c55);
+  color: #fff;
+  box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.8), 0 0 30px -8px rgba(37, 244, 238, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.4) rotate(-18deg);
+  transition: opacity 0.2s ease, transform 0.34s cubic-bezier(0.2, 1.4, 0.4, 1);
+  pointer-events: none;
+}
+
+.captcha-done svg {
+  width: 58%;
+  height: 58%;
+}
+
+.captcha-char.is-success .captcha-done {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1) rotate(0);
+}
+
+/* ---------- Шкала, подсказка и примечание ---------- */
+
+.captcha-meter {
+  width: min(240px, 100%);
+  height: 8px;
+  margin: 2px auto 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.captcha-meter-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #25f4ee, #7c5cff 55%, #fe2c55);
+  box-shadow: 0 0 14px rgba(37, 244, 238, 0.6);
+  transition: width 0.06s linear;
+}
+
+.captcha-modal.is-done .captcha-meter-fill {
+  background: linear-gradient(90deg, #25f4ee, #7cffb2);
+  box-shadow: 0 0 16px rgba(37, 244, 238, 0.85);
+}
+
+.captcha-hint {
+  min-height: 1.3em;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.86);
+  transition: color 0.18s ease;
+}
+
+.captcha-hint.is-ready,
+.captcha-modal.is-done .captcha-hint {
+  color: #9dffd0;
+}
+
+.captcha-note {
+  max-width: 300px;
+  margin: 0 auto;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.46);
+  text-wrap: pretty;
+}
+
+/* ---------- Анимации ---------- */
+
+@keyframes captchaFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes captchaCardIn {
+  from { opacity: 0; transform: translateY(18px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes captchaGrip {
+  0%, 100% { transform: translate(-50%, -50%) translateY(-2px); }
+  50% { transform: translate(-50%, -50%) translateY(4px); }
+}
+
+@keyframes captchaDot {
+  0% { box-shadow: 0 0 0 0 rgba(254, 44, 85, 0.55); }
+  70%, 100% { box-shadow: 0 0 0 7px rgba(254, 44, 85, 0); }
+}
+
+@keyframes captchaCheer {
+  0% { transform: scale(1) rotate(0); }
+  35% { transform: scale(1.06) rotate(-2deg); }
+  70% { transform: scale(0.985) rotate(1.5deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+/* ---------- Адаптив ---------- */
+
+@media (max-width: 420px) {
+  .captcha-card {
+    padding: 22px 16px 18px;
+    border-radius: 24px;
+  }
+
+  .captcha-close {
+    top: 10px;
+    right: 10px;
+    width: 34px;
+    height: 34px;
+  }
+
+  .captcha-title {
+    font-size: clamp(19px, 5.6vw, 24px);
+  }
+
+  .captcha-text {
+    font-size: 13px;
+  }
+}
+
+@media (max-height: 600px) {
+  .captcha-card {
+    padding-top: 18px;
+    padding-bottom: 14px;
+  }
+
+  .captcha-text {
+    margin-bottom: 8px;
+  }
+
+  .captcha-stage {
+    padding-bottom: 2px;
+  }
+
+  .captcha-char {
+    width: clamp(108px, min(40vw, 24vh), 160px);
+  }
+
+  .captcha-note {
+    font-size: 11px;
+  }
+}
+
+/* ---------- prefers-reduced-motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .captcha-modal,
+  .captcha-card,
+  .captcha-dot,
+  .captcha-grip,
+  .captcha-char.is-success {
+    animation: none !important;
+  }
+
+  .captcha-close,
+  .captcha-char,
+  .captcha-nose,
+  .captcha-grip,
+  .captcha-done,
+  .captcha-hint,
+  .captcha-meter-fill {
+    transition: none;
+  }
+}
