@@ -108,6 +108,8 @@ test('пасхалка: картинка и звуки лежат локальн
   assert.ok(html.includes('id="eggBtn"'));
   assert.ok(html.includes('id="nyModal"'));
   assert.ok(html.includes('С Новым годом!'));
+  assert.ok(html.includes('class="ny-more"'));
+  assert.ok(html.includes('На сайте есть ещё пасхалки'));
   assert.ok(/<script[^>]+src="js\/app\.js"[^>]*type="module"|<script[^>]+type="module"[^>]+src="js\/app\.js"/.test(html));
 
   const app = readFileSync(join(ROOT, 'js/app.js'), 'utf8');
