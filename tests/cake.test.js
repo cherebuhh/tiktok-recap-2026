@@ -23,7 +23,7 @@ import {
   cakeNextTile,
   cakeTileKind,
 } from '../js/cake-core.js';
-import { CAKE_FRAME_URLS, CAKE_EXTRA_URLS, CAKE_ASSET_URLS } from '../js/cake.js';
+import { CAKE_FRAME_URLS, CAKE_EXTRA_URLS, CAKE_GHOST_URLS, CAKE_ASSET_URLS } from '../js/cake.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(ROOT, rel));
@@ -358,8 +358,19 @@ test('торт: все спрайты — локальные WebP с прозр�
     assert.equal(CAKE_EXTRA_URLS[name], `assets/easter/cake-game/${name}.webp`);
   }
   assert.equal(CAKE_EXTRA_URLS.dot, undefined, 'отдельной жёлтой точки больше нет — вместо неё торт');
-  assert.equal(CAKE_ASSET_URLS.length, 18);
-  assert.equal(new Set(CAKE_ASSET_URLS).size, 18, 'все URL уникальны');
+  assert.equal(CAKE_GHOST_URLS.length, 3, 'три тени — три персонажа');
+  const ghostUrls = [];
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(Object.keys(CAKE_GHOST_URLS[i]), ['neutral', 'sleep', 'scared', 'dizzy'], `тень ${i + 1}: четыре выражения`);
+    for (const state of ['neutral', 'sleep', 'scared', 'dizzy']) {
+      const url = CAKE_GHOST_URLS[i][state];
+      assert.equal(url, `assets/easter/cake-game/ghost-${i + 1}-${state}.webp`);
+      ghostUrls.push(url);
+    }
+  }
+  assert.equal(ghostUrls.length, 12);
+  assert.equal(CAKE_ASSET_URLS.length, 30);
+  assert.equal(new Set(CAKE_ASSET_URLS).size, 30, 'все URL уникальны');
   assert.ok(CAKE_ASSET_URLS.every((u) => /^assets\/easter\/cake-game\/[a-z0-9-]+\.webp$/.test(u)), 'только локальные ассеты');
 
   const expected = new Map([
@@ -399,16 +410,36 @@ test('торт: все спрайты — локальные WebP с прозр�
     seen.add(url);
     total += info.bytes;
   }
+  let ghostBytes = 0;
+  for (const url of ghostUrls) {
+    assert.ok(existsSync(join(ROOT, url)), `${url} существует`);
+    const info = readWebp(url);
+    assert.equal(info.width, 128, `${url}: ширина`);
+    assert.equal(info.height, 128, `${url}: высота`);
+    assert.equal(info.alpha, true);
+    assert.ok(info.bytes > 3_000 && info.bytes < 20_000, `${url}: разумный вес ${info.bytes}`);
+    assert.ok(info.chunks.includes('VP8 '), `${url}: есть сжатые данные кадра`);
+    seen.add(url);
+    total += info.bytes;
+    ghostBytes += info.bytes;
+  }
   assert.ok(framesBytes < 150_000, `12 кадров персонажа весят ${framesBytes} байт`);
-  assert.ok(total < 190_000, `все ассеты мини-игры весят ${total} байт вместо исходных ~2,5 МБ`);
+  assert.ok(ghostBytes < 90_000, `12 кадров теней весят ${ghostBytes} байт`);
+  assert.ok(total < 280_000, `все ассеты мини-игры весят ${total} байт вместо исходных ~2,5 МБ`);
 
   const dirFiles = readdirSync(join(ROOT, 'assets/easter/cake-game')).sort();
   assert.deepEqual(dirFiles, [...seen].map((u) => u.split('/').pop()).sort(), 'в папке нет неиспользуемых файлов');
-  assert.equal(dirFiles.length, 18);
+  assert.equal(dirFiles.length, 30);
 
   const js = readText('js/cake.js');
   assert.ok(js.includes('ctx.rotate(') && js.includes('CAKE_FRAME_URLS.right[frame]'), 'вверх и вниз персонаж поворачивается из кадра «вправо»');
   assert.ok(js.includes('drawSprite(CAKE_EXTRA_URLS.cake,') && !js.includes('CAKE_EXTRA_URLS.dot'), 'обычные точки рисуются тортиком');
+  assert.ok(
+    js.includes("waiting ? 'sleep' : frightened ? (blink ? 'dizzy' : 'scared') : 'neutral'"),
+    'выражение тени зависит от режима: спит в домике, боится зёрнышка, кружится голова при мигании',
+  );
+  assert.ok(js.includes('CAKE_GHOST_URLS[ghost.id]') && js.includes('drawSprite(url, x, y - 2, 31, null, waiting ? 0.42 : 1)'), 'тени рисуются спрайтами');
+  assert.ok(!js.includes("'#4055e6'") && !js.includes('pupilColor'), 'старая рисованная тень удалена');
 });
 
 test('торт: разметка, тексты, доступность и подключение версий на главной', () => {
@@ -416,9 +447,9 @@ test('торт: разметка, тексты, доступность и под
   assert.match(html, /href="css\/cake\.css\?v=[\w.-]+"/, 'стили мини-игры подключены с версией против старого кэша');
   assert.match(html, /<script[^>]+src="js\/app\.js\?v=[\w.-]+"[^>]*><\/script>/, 'app.js подключён с версией');
   assert.ok(!/\?v=20261227d/.test(html), 'старая версия ассетов не осталась в index.html');
-  assert.ok(html.includes('css/cake.css?v=20261227f'));
-  assert.ok(html.includes('js/app.js?v=20261227f'));
-  assert.ok(!/\?v=20261227e/.test(html), 'версия e тоже не должна оставаться в index.html');
+  assert.ok(html.includes('css/cake.css?v=20261227g'));
+  assert.ok(html.includes('js/app.js?v=20261227g'));
+  assert.ok(!/\?v=20261227[def]/.test(html), 'старые версии d/e/f не должны оставаться в index.html');
 
   const mainEnd = html.indexOf('</main>');
   const footer = html.indexOf('<footer');

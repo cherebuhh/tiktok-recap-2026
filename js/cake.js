@@ -13,7 +13,6 @@ import {
   CAKE_DIRECTIONS,
   CAKE_DIR_ORDER,
   CAKE_POINTS,
-  CAKE_GHOST_COLORS,
   CAKE_MAZE_INFO,
   createCakeState,
   stepCakeGame,
@@ -47,9 +46,21 @@ export const CAKE_EXTRA_URLS = Object.freeze({
   star: `${BASE}star.webp`,
 });
 
+// Три тени-персонажа (id 0, 1, 2). Для каждой — четыре выражения из листа:
+// neutral — обычная погоня, sleep — ждёт в домике, scared — испугалась зёрнышка,
+// dizzy — «голова кругом», когда сила скоро закончится.
+export const CAKE_GHOST_IDS = Object.freeze(['ghost-1', 'ghost-2', 'ghost-3']);
+export const CAKE_GHOST_STATES = Object.freeze(['neutral', 'sleep', 'scared', 'dizzy']);
+export const CAKE_GHOST_URLS = Object.freeze(
+  CAKE_GHOST_IDS.map((id) =>
+    Object.freeze(Object.fromEntries(CAKE_GHOST_STATES.map((state) => [state, `${BASE}${id}-${state}.webp`]))),
+  ),
+);
+
 export const CAKE_ASSET_URLS = Object.freeze([
   ...DIR_NAMES.flatMap((dir) => [...CAKE_FRAME_URLS[dir]]),
   ...Object.values(CAKE_EXTRA_URLS),
+  ...CAKE_GHOST_URLS.flatMap((frames) => Object.values(frames)),
 ]);
 
 const KEY_DIRS = {
@@ -775,69 +786,26 @@ export function createCakeGame() {
     }
   }
 
-  function drawGhost(ghost, powered, poweredLeft, t) {
+  function drawGhost(ghost, poweredLeft, t) {
     if (!ghost || ghost.mode === 'eaten') return;
     const pos = cakePosition(ghost);
     const x = pos.x * CAKE_CELL + CAKE_CELL / 2;
     const y = pos.y * CAKE_CELL + CAKE_CELL / 2 + Math.sin(t / 190 + ghost.id * 1.7) * 1.1;
-    const r = 10;
     const waiting = ghost.mode === 'waiting';
     const frightened = ghost.mode === 'frightened';
     const blink = frightened && poweredLeft < 1700 && Math.floor(poweredLeft / 170) % 2 === 0;
-    const bodyColor = frightened ? (blink ? '#f3f5ff' : '#4055e6') : ghost.color || CAKE_GHOST_COLORS[ghost.id] || '#ff4d6d';
-    const faceColor = frightened && blink ? '#24285a' : '#ffffff';
-    const pupilColor = frightened ? (blink ? '#24285a' : '#ffffff') : '#14142b';
-
+    const frame = waiting ? 'sleep' : frightened ? (blink ? 'dizzy' : 'scared') : 'neutral';
+    const urls = CAKE_GHOST_URLS[ghost.id] || CAKE_GHOST_URLS[0];
+    const url = urls[frame] || urls.neutral;
     ctx.save();
-    ctx.globalAlpha = waiting ? 0.42 : 1;
-    ctx.translate(x, y);
-    ctx.fillStyle = bodyColor;
-    ctx.beginPath();
-    ctx.moveTo(-r, r * 0.92);
-    ctx.lineTo(-r, 0);
-    ctx.arc(0, 0, r, Math.PI, 0, false);
-    ctx.lineTo(r, r * 0.92);
-    ctx.quadraticCurveTo(r * 0.67, r * 0.56, r * 0.34, r * 0.92);
-    ctx.quadraticCurveTo(0, r * 0.56, -r * 0.34, r * 0.92);
-    ctx.quadraticCurveTo(-r * 0.67, r * 0.56, -r, r * 0.92);
-    ctx.closePath();
-    ctx.fill();
-    // блик сверху
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.32, -r * 0.42, r * 0.42, r * 0.24, -0.55, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (frightened) {
-      // испуганные глазки-точки и волнистый рот
-      ctx.fillStyle = faceColor;
-      ctx.beginPath();
-      ctx.arc(-r * 0.36, -r * 0.14, 1.9, 0, Math.PI * 2);
-      ctx.arc(r * 0.36, -r * 0.14, 1.9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = faceColor;
-      ctx.lineWidth = 1.6;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.55, r * 0.36);
-      ctx.lineTo(-r * 0.28, r * 0.2);
-      ctx.lineTo(0, r * 0.36);
-      ctx.lineTo(r * 0.28, r * 0.2);
-      ctx.lineTo(r * 0.55, r * 0.36);
-      ctx.stroke();
-    } else {
-      const vec = DIR_VECTORS[ghost.dir] || DIR_VECTORS.left;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.ellipse(-r * 0.38, -r * 0.12, 3, 3.6, 0, 0, Math.PI * 2);
-      ctx.ellipse(r * 0.38, -r * 0.12, 3, 3.6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = pupilColor;
-      ctx.beginPath();
-      ctx.arc(-r * 0.38 + vec.x * 1.2, -r * 0.12 + vec.y * 1.2, 1.55, 0, Math.PI * 2);
-      ctx.arc(r * 0.38 + vec.x * 1.2, -r * 0.12 + vec.y * 1.2, 1.55, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // Мягкое свечение по контуру: тёмные волосы не теряются на тёмном лабиринте.
+    ctx.shadowColor = waiting
+      ? 'rgba(190, 200, 255, 0.25)'
+      : frightened
+        ? 'rgba(120, 225, 255, 0.85)'
+        : 'rgba(190, 205, 255, 0.72)';
+    ctx.shadowBlur = waiting ? 3 : 6;
+    drawSprite(url, x, y - 2, 31, null, waiting ? 0.42 : 1);
     ctx.restore();
   }
 
@@ -928,9 +896,8 @@ export function createCakeGame() {
     drawWalls();
     if (!state) return;
     drawItems(t);
-    const powered = state.time < state.poweredUntil;
     const poweredLeft = Math.max(0, state.poweredUntil - state.time);
-    for (const ghost of state.ghosts) drawGhost(ghost, powered, poweredLeft, t);
+    for (const ghost of state.ghosts) drawGhost(ghost, poweredLeft, t);
     drawPlayer(t);
     drawEffects();
     if (phase === 'paused') {
