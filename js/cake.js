@@ -1,0 +1,1231 @@
+// Пасхалка №3: кусочек торта в нижней части главной, появление персонажа,
+// поедание торта и мини-игра в духе пакмана «Вкусный лабиринт».
+//
+// Вся логика лабиринта живёт в cake-core.js (её гоняют node-тесты), здесь —
+// DOM, canvas, ввод, звук и анимация поедания торта.
+
+import {
+  CAKE_CELL,
+  CAKE_COLS,
+  CAKE_ROWS,
+  CAKE_POWER_MS,
+  CAKE_MAZE,
+  CAKE_DIRECTIONS,
+  CAKE_DIR_ORDER,
+  CAKE_POINTS,
+  CAKE_GHOST_COLORS,
+  CAKE_MAZE_INFO,
+  createCakeState,
+  stepCakeGame,
+  setCakeDirection,
+  cakePosition,
+  cakeCanMove,
+  cakeNextTile,
+} from './cake-core.js';
+
+const BASE = 'assets/easter/cake-game/';
+const FRAME_COUNT = 6;
+const DIR_NAMES = ['right', 'left', 'up', 'down'];
+
+export const CAKE_FRAME_URLS = Object.freeze(
+  Object.fromEntries(
+    DIR_NAMES.map((dir) => [
+      dir,
+      Object.freeze(Array.from({ length: FRAME_COUNT }, (_, i) => `${BASE}hero-${dir}-${i}.webp`)),
+    ]),
+  ),
+);
+
+export const CAKE_EXTRA_URLS = Object.freeze({
+  cake: `${BASE}cake.webp`,
+  dead: `${BASE}hero-dead.webp`,
+  dot: `${BASE}dot.webp`,
+  pellet: `${BASE}pellet.webp`,
+  cherry: `${BASE}cherry.webp`,
+  strawberry: `${BASE}strawberry.webp`,
+  star: `${BASE}star.webp`,
+});
+
+export const CAKE_ASSET_URLS = Object.freeze([
+  ...DIR_NAMES.flatMap((dir) => [...CAKE_FRAME_URLS[dir]]),
+  ...Object.values(CAKE_EXTRA_URLS),
+]);
+
+const KEY_DIRS = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  w: 'up',
+  W: 'up',
+  ц: 'up',
+  Ц: 'up',
+  s: 'down',
+  S: 'down',
+  ы: 'down',
+  Ы: 'down',
+  a: 'left',
+  A: 'left',
+  ф: 'left',
+  Ф: 'left',
+  d: 'right',
+  D: 'right',
+  в: 'right',
+  В: 'right',
+};
+
+const DIR_VECTORS = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+
+const CRUMB_COLORS = ['#ffd166', '#ff8fab', '#fff1d0', '#f7b267', '#fe2c55', '#ffffff'];
+const TREAT_COLORS = {
+  cherry: '#ff5d7a',
+  strawberry: '#ff6b81',
+  star: '#ffd166',
+};
+
+const INTRO_COPY = {
+  kicker: 'Пасхалка №3',
+  title: 'Ой, тортик!',
+  text: 'Кажется, кто-то очень хочет перекусить…',
+};
+const PLAY_COPY = {
+  kicker: 'Пасхалка №3 · мини-игра',
+  title: 'Вкусный лабиринт',
+  text: 'Собирай точки и вкусняшки, убегай от теней. Большое зёрнышко на время делает тени безобидными.',
+};
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+/** Небольшой синтезатор звуков на Web Audio — без внешних файлов. */
+function createSfx() {
+  let ctx = null;
+  let muted = false;
+  let chompFlip = false;
+
+  function ensure() {
+    if (muted) return null;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!ctx) ctx = new AC();
+      if (ctx.state === 'suspended') {
+        const p = ctx.resume();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+      return ctx;
+    } catch {
+      return null;
+    }
+  }
+
+  function tone(freq, start, dur, type = 'square', vol = 0.035, endFreq = null) {
+    const audio = ensure();
+    if (!audio) return;
+    try {
+      const t = audio.currentTime + start;
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(20, freq), t);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(vol, t + Math.min(0.012, dur * 0.3));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+    } catch {
+      /* звук не критичен для игры */
+    }
+  }
+
+  function play(name) {
+    if (muted) return;
+    if (name === 'chomp') {
+      chompFlip = !chompFlip;
+      tone(chompFlip ? 430 : 330, 0, 0.055, 'square', 0.022, chompFlip ? 520 : 400);
+    } else if (name === 'crunch') {
+      tone(170, 0, 0.08, 'sawtooth', 0.05, 90);
+      tone(520, 0.04, 0.05, 'square', 0.025, 320);
+    } else if (name === 'power') {
+      tone(300, 0, 0.12, 'triangle', 0.05, 620);
+      tone(620, 0.11, 0.16, 'triangle', 0.05, 980);
+    } else if (name === 'treat') {
+      [523, 659, 784].forEach((f, i) => tone(f, i * 0.07, 0.11, 'triangle', 0.055));
+    } else if (name === 'ghost') {
+      tone(880, 0, 0.09, 'triangle', 0.055, 1320);
+      tone(1320, 0.08, 0.14, 'triangle', 0.05, 990);
+    } else if (name === 'hit') {
+      tone(320, 0, 0.32, 'sawtooth', 0.06, 70);
+    } else if (name === 'respawn') {
+      tone(440, 0, 0.08, 'triangle', 0.04, 660);
+      tone(660, 0.08, 0.1, 'triangle', 0.035, 880);
+    } else if (name === 'powerEnd') {
+      tone(280, 0, 0.11, 'sine', 0.03, 160);
+    } else if (name === 'start') {
+      [392, 523, 659].forEach((f, i) => tone(f, i * 0.07, 0.12, 'triangle', 0.04));
+    } else if (name === 'win') {
+      [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, i * 0.1, 0.18, 'triangle', 0.06));
+    } else if (name === 'lost') {
+      [330, 262, 196, 131].forEach((f, i) => tone(f, i * 0.13, 0.2, 'sawtooth', 0.045));
+    }
+  }
+
+  return {
+    unlock() {
+      ensure();
+    },
+    play,
+    get muted() {
+      return muted;
+    },
+    setMuted(value) {
+      muted = !!value;
+      if (!muted) ensure();
+    },
+  };
+}
+
+/**
+ * Создаёт третью пасхалку. Возвращает { open, close, isOpen, isPlaying }.
+ * Все ошибки DOM/аудио глушатся: пасхалка не должна ломать основную загрузку файлов.
+ */
+export function createCakeGame() {
+  const $ = (id) => document.getElementById(id);
+  const eggRoot = $('cakeEgg');
+  const cakeBtn = $('cakeBtn');
+  const modal = $('cakeModal');
+  const card = modal ? modal.querySelector('.cake-card') : null;
+  const closeBtn = $('cakeClose');
+  const kicker = $('cakeKicker');
+  const title = $('cakeTitle');
+  const text = $('cakeText');
+  const intro = $('cakeIntro');
+  const stage = $('cakeStage');
+  const heroImg = $('cakeHero');
+  const nomEl = $('cakeNom');
+  const crumbsHost = $('cakeCrumbs');
+  const play = $('cakePlay');
+  const scoreEl = $('cakeScore');
+  const progressEl = $('cakeProgress');
+  const livesEl = $('cakeLives');
+  const powerEl = $('cakePower');
+  const powerFill = $('cakePowerFill');
+  const pauseBtn = $('cakePauseBtn');
+  const muteBtn = $('cakeMuteBtn');
+  const canvas = $('cakeCanvas');
+  const result = $('cakeResult');
+  const resultKicker = $('cakeResultKicker');
+  const resultTitle = $('cakeResultTitle');
+  const resultText = $('cakeResultText');
+  const againBtn = $('cakeAgain');
+  const doneBtn = $('cakeDone');
+  const pauseVeil = $('cakePauseVeil');
+  const resumeBtn = $('cakeResumeBtn');
+  const dpad = modal ? modal.querySelector('.cake-dpad') : null;
+
+  if (!eggRoot || !cakeBtn || !modal || !canvas || !intro || !play) {
+    return { open() {}, close() {}, isOpen: () => false, isPlaying: () => false };
+  }
+
+  const ctx = canvas.getContext('2d');
+  const sfx = createSfx();
+  const images = new Map();
+  const reducedMotion = () =>
+    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let preloaded = false;
+  function preload() {
+    // Спрайты грузим только при первом открытии пасхалки, чтобы не утяжелять главную.
+    if (preloaded) return;
+    preloaded = true;
+    for (const url of CAKE_ASSET_URLS) {
+      try {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+        images.set(url, img);
+      } catch {
+        /* пропускаем — отрисуем запасной вариант */
+      }
+    }
+  }
+
+  let isOpen = false;
+  let phase = 'closed'; // closed | intro | playing | dying | paused | won | lost
+  let state = null;
+  let paused = false;
+  let raf = 0;
+  let lastTs = 0;
+  let introFrameTimer = 0;
+  let introFrameIndex = 0;
+  let introTimers = [];
+  let effects = [];
+  let lastFocus = null;
+  let swipe = null;
+  let canvasDpr = 1;
+
+  const BOARD = CAKE_COLS * CAKE_CELL;
+  const playTime = () => (state ? state.time : 0);
+
+  function setPhase(next) {
+    phase = next;
+    modal.dataset.phase = next;
+  }
+
+  function after(ms, fn) {
+    const id = setTimeout(() => {
+      introTimers = introTimers.filter((t) => t !== id);
+      if (isOpen) fn();
+    }, ms);
+    introTimers.push(id);
+    return id;
+  }
+
+  function clearIntroTimers() {
+    for (const id of introTimers) clearTimeout(id);
+    introTimers = [];
+    if (introFrameTimer) {
+      clearInterval(introFrameTimer);
+      introFrameTimer = 0;
+    }
+  }
+
+  function stopLoop() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    lastTs = 0;
+  }
+
+  function imageReady(url) {
+    const img = images.get(url);
+    return !!(img && img.complete && img.naturalWidth > 0);
+  }
+
+  function setupCanvas() {
+    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    canvasDpr = dpr;
+    canvas.width = Math.round(BOARD * dpr);
+    canvas.height = Math.round(BOARD * dpr);
+    if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // ---------- Вступление: персонаж приходит и съедает торт ----------
+
+  function spawnCrumbs(count, strong = false) {
+    if (!crumbsHost) return;
+    const stageRect = stage ? stage.getBoundingClientRect() : null;
+    const hostRect = crumbsHost.getBoundingClientRect();
+    if (!stageRect || !hostRect.width || !hostRect.height) return;
+    const originX = hostRect.width * (0.56 + (Math.random() - 0.5) * 0.08);
+    const originY = hostRect.height * (0.46 + (Math.random() - 0.5) * 0.16);
+    for (let i = 0; i < count; i++) {
+      const crumb = document.createElement('i');
+      crumb.className = 'cake-crumb';
+      const angle = -Math.PI * (0.12 + Math.random() * 0.76);
+      const dist = (strong ? 55 : 36) + Math.random() * (strong ? 75 : 52);
+      const size = Math.round(5 + Math.random() * 8);
+      crumb.style.cssText = [
+        `left:${originX.toFixed(1)}px`,
+        `top:${originY.toFixed(1)}px`,
+        `--dx:${(Math.cos(angle) * dist).toFixed(1)}px`,
+        `--dy:${(Math.sin(angle) * dist - 10).toFixed(1)}px`,
+        `--rot:${Math.round(Math.random() * 540 - 270)}deg`,
+        `--size:${size}px`,
+        `background:${CRUMB_COLORS[i % CRUMB_COLORS.length]}`,
+      ].join(';');
+      crumbsHost.appendChild(crumb);
+      setTimeout(() => crumb.remove(), 850);
+    }
+  }
+
+  function setNom(text, show = true) {
+    if (!nomEl) return;
+    nomEl.textContent = text;
+    nomEl.classList.toggle('show', show);
+  }
+
+  function resetIntroVisuals() {
+    if (stage) stage.classList.remove('is-entering', 'is-chomping', 'is-eaten', 'is-second-bite');
+    if (crumbsHost) crumbsHost.replaceChildren();
+    if (heroImg) {
+      heroImg.src = CAKE_FRAME_URLS.right[0];
+      heroImg.classList.remove('is-gone');
+    }
+    if (intro) intro.hidden = false;
+    if (play) play.hidden = true;
+    if (result) result.hidden = true;
+    if (pauseVeil) pauseVeil.hidden = true;
+    if (kicker) kicker.textContent = INTRO_COPY.kicker;
+    if (title) title.textContent = INTRO_COPY.title;
+    if (text) text.textContent = INTRO_COPY.text;
+    setNom('', false);
+  }
+
+  function startIntro() {
+    clearIntroTimers();
+    resetIntroVisuals();
+    setPhase('intro');
+    syncPauseUi();
+    modal.dataset.score = '0';
+    modal.dataset.lives = '3';
+    modal.dataset.collected = '0';
+    modal.dataset.total = String(CAKE_MAZE_INFO.requiredTotal);
+    modal.dataset.powered = '0';
+    const reduced = reducedMotion();
+
+    if (!reduced && heroImg) {
+      introFrameIndex = 0;
+      const tick = () => {
+        introFrameIndex = (introFrameIndex + 1) % FRAME_COUNT;
+        if (heroImg) heroImg.src = CAKE_FRAME_URLS.right[introFrameIndex];
+      };
+      introFrameTimer = setInterval(tick, 78);
+    }
+
+    after(reduced ? 20 : 90, () => {
+      stage?.classList.add('is-entering');
+    });
+    after(reduced ? 180 : 900, () => {
+      stage?.classList.add('is-chomping');
+      stage?.classList.add('is-second-bite');
+      spawnCrumbs(reduced ? 6 : 11, false);
+      setNom('Ням!', true);
+      sfx.play('crunch');
+      if (heroImg && reduced) heroImg.src = CAKE_FRAME_URLS.right[2];
+    });
+    after(reduced ? 300 : 1130, () => {
+      stage?.classList.remove('is-second-bite');
+      void stage?.offsetWidth;
+      stage?.classList.add('is-second-bite');
+      spawnCrumbs(reduced ? 5 : 9, false);
+      setNom('Ням-ням!', true);
+      sfx.play('crunch');
+    });
+    after(reduced ? 390 : 1320, () => {
+      stage?.classList.add('is-eaten');
+      spawnCrumbs(reduced ? 6 : 14, true);
+      setNom('Всё съедено!', true);
+      sfx.play('chomp');
+    });
+    after(reduced ? 620 : 1780, () => {
+      startPlay();
+    });
+  }
+
+  // ---------- Игровой процесс ----------
+
+  function syncPauseUi() {
+    const isPaused = phase === 'paused';
+    if (pauseBtn) {
+      pauseBtn.textContent = isPaused ? '▶' : '⏸';
+      pauseBtn.setAttribute('aria-label', isPaused ? 'Продолжить игру' : 'Пауза');
+      pauseBtn.setAttribute('aria-pressed', isPaused ? 'true' : 'false');
+      pauseBtn.title = isPaused ? 'Продолжить (P)' : 'Пауза (P)';
+      pauseBtn.disabled = phase === 'won' || phase === 'lost' || phase === 'intro';
+    }
+    if (pauseVeil) pauseVeil.hidden = !isPaused;
+    if (muteBtn) {
+      muteBtn.textContent = sfx.muted ? '🔇' : '🔊';
+      muteBtn.setAttribute('aria-label', sfx.muted ? 'Включить звук' : 'Выключить звук');
+      muteBtn.setAttribute('aria-pressed', sfx.muted ? 'true' : 'false');
+      muteBtn.title = sfx.muted ? 'Включить звук' : 'Выключить звук';
+    }
+  }
+
+  function setDirection(dir) {
+    if (!state || !DIR_VECTORS[dir] || phase === 'won' || phase === 'lost' || phase === 'intro') return;
+    if (phase === 'paused') return;
+    setCakeDirection(state, dir);
+  }
+
+  function spawnBurst(x, y, colors, count = 8, power = 1) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.8;
+      const speed = (0.045 + Math.random() * 0.12) * power;
+      effects.push({
+        kind: 'spark',
+        x: x * CAKE_CELL + CAKE_CELL / 2,
+        y: y * CAKE_CELL + CAKE_CELL / 2,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        gravity: 0.00012,
+        life: 420 + Math.random() * 260,
+        max: 680,
+        color: colors[i % colors.length],
+        size: 2.5 + Math.random() * 3,
+      });
+    }
+  }
+
+  function spawnPopup(text, x, y, color = '#ffd166') {
+    effects.push({
+      kind: 'popup',
+      text,
+      x: x * CAKE_CELL + CAKE_CELL / 2,
+      y: y * CAKE_CELL + CAKE_CELL / 2 - 4,
+      vy: -0.028,
+      life: 900,
+      max: 900,
+      color,
+    });
+  }
+
+  function handleEvents(events) {
+    for (const ev of events) {
+      if (!ev) continue;
+      if (ev.type === 'dot') {
+        sfx.play('chomp');
+        const x = ev.c * CAKE_CELL + CAKE_CELL / 2;
+        const y = ev.r * CAKE_CELL + CAKE_CELL / 2;
+        effects.push({
+          kind: 'spark',
+          x,
+          y,
+          vx: 0,
+          vy: -0.01,
+          gravity: 0,
+          life: 240,
+          max: 240,
+          color: '#ffe6a3',
+          size: 2,
+        });
+      } else if (ev.type === 'pellet') {
+        sfx.play('power');
+        spawnBurst(ev.c, ev.r, ['#fff3bf', '#25f4ee', '#ffd166', '#ffffff'], 12, 1.2);
+        spawnPopup(`+${ev.points}`, ev.c, ev.r, '#fff3bf');
+      } else if (ev.type === 'treat') {
+        sfx.play('treat');
+        spawnBurst(ev.c, ev.r, [TREAT_COLORS[ev.treat] || '#ffd166', '#ffffff', '#25f4ee'], 10, 1.1);
+        spawnPopup(`+${ev.points}`, ev.c, ev.r, TREAT_COLORS[ev.treat] || '#ffd166');
+      } else if (ev.type === 'ghost') {
+        sfx.play('ghost');
+        spawnBurst(ev.x, ev.y, ['#bfefff', '#4be3ff', '#ffffff', '#7c5cff'], 14, 1.25);
+        spawnPopup(`+${ev.points}`, ev.x, ev.y, '#bfefff');
+      } else if (ev.type === 'hit') {
+        sfx.play('hit');
+        spawnBurst(ev.x, ev.y, ['#fe2c55', '#ffd166', '#ffffff'], 12, 1.15);
+        if (canvas) {
+          canvas.classList.remove('is-hit');
+          void canvas.offsetWidth;
+          canvas.classList.add('is-hit');
+        }
+      } else if (ev.type === 'respawn') {
+        sfx.play('respawn');
+      } else if (ev.type === 'powerEnd') {
+        sfx.play('powerEnd');
+      }
+    }
+  }
+
+  function updateEffects(dt) {
+    if (!effects.length) return;
+    const ms = Math.min(80, dt);
+    for (const fx of effects) {
+      fx.life -= ms;
+      if (fx.kind === 'spark') {
+        fx.x += fx.vx * ms;
+        fx.y += fx.vy * ms;
+        fx.vy += (fx.gravity || 0) * ms;
+      } else {
+        fx.x += (fx.vx || 0) * ms;
+        fx.y += (fx.vy || 0) * ms;
+      }
+    }
+    effects = effects.filter((fx) => fx.life > 0);
+  }
+
+  function formatScore(n) {
+    return String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  }
+
+  function syncHud() {
+    if (!state) return;
+    const collected = state.requiredTotal - state.requiredLeft;
+    const powered = state.phase === 'playing' && state.time < state.poweredUntil;
+    if (scoreEl) scoreEl.textContent = formatScore(state.score);
+    if (progressEl) progressEl.textContent = `${collected} / ${state.requiredTotal}`;
+    if (livesEl) {
+      livesEl.textContent = '♥'.repeat(state.lives) + '♡'.repeat(Math.max(0, 3 - state.lives));
+      livesEl.setAttribute('aria-label', `Жизни: ${state.lives}`);
+    }
+    if (powerEl) powerEl.hidden = !powered;
+    if (powered && powerFill) {
+      const left = Math.max(0, state.poweredUntil - state.time);
+      powerFill.style.width = `${Math.round(clamp01(left / CAKE_POWER_MS) * 100)}%`;
+    }
+    modal.dataset.score = String(state.score);
+    modal.dataset.lives = String(state.lives);
+    modal.dataset.collected = String(collected);
+    modal.dataset.total = String(state.requiredTotal);
+    modal.dataset.powered = powered ? '1' : '0';
+  }
+
+  function startPlay() {
+    clearIntroTimers();
+    resetIntroVisuals();
+    if (intro) intro.hidden = true;
+    if (play) play.hidden = false;
+    if (kicker) kicker.textContent = PLAY_COPY.kicker;
+    if (title) title.textContent = PLAY_COPY.title;
+    if (text) text.textContent = PLAY_COPY.text;
+    if (result) result.hidden = true;
+    if (pauseVeil) pauseVeil.hidden = true;
+    state = createCakeState();
+    effects = [];
+    paused = false;
+    swipe = null;
+    setPhase('playing');
+    syncPauseUi();
+    setupCanvas();
+    syncHud();
+    sfx.play('start');
+    draw(0);
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+    lastTs = 0;
+    if (isOpen && !raf) raf = requestAnimationFrame(loop);
+  }
+
+  function restartGame() {
+    if (!isOpen) return;
+    if (result) result.hidden = true;
+    if (pauseVeil) pauseVeil.hidden = true;
+    state = createCakeState();
+    effects = [];
+    paused = false;
+    swipe = null;
+    setPhase('playing');
+    syncPauseUi();
+    setupCanvas();
+    syncHud();
+    sfx.play('start');
+    draw(0);
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+    lastTs = 0;
+    if (!raf) raf = requestAnimationFrame(loop);
+  }
+
+  function finishGame(kind) {
+    if (!state) return;
+    setPhase(kind);
+    paused = false;
+    if (pauseVeil) pauseVeil.hidden = true;
+    syncPauseUi();
+    const collected = state.requiredTotal - state.requiredLeft;
+    if (resultKicker) resultKicker.textContent = kind === 'won' ? 'Победа!' : 'В этот раз не вышло';
+    if (resultTitle) resultTitle.textContent = kind === 'won' ? 'Все вкусняшки собраны!' : 'Тени догнали!';
+    if (resultText) {
+      resultText.textContent =
+        kind === 'won'
+          ? `Очки: ${formatScore(state.score)}. Тортик был вкусным!`
+          : `Собрано ${collected} из ${state.requiredTotal}. Очки: ${formatScore(state.score)}. Можно попробовать ещё раз.`;
+    }
+    if (result) result.hidden = false;
+    sfx.play(kind === 'won' ? 'win' : 'lost');
+    try {
+      againBtn?.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function pauseGame() {
+    if (phase !== 'playing' || paused) return;
+    paused = true;
+    setPhase('paused');
+    syncPauseUi();
+    try {
+      resumeBtn?.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function resumeGame() {
+    if (phase !== 'paused' || !paused) return;
+    paused = false;
+    setPhase(state && state.phase === 'dying' ? 'dying' : 'playing');
+    syncPauseUi();
+    lastTs = 0;
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function togglePause() {
+    if (phase === 'paused') resumeGame();
+    else pauseGame();
+  }
+
+  function toggleMute() {
+    sfx.setMuted(!sfx.muted);
+    syncPauseUi();
+  }
+
+  // ---------- Отрисовка на canvas ----------
+
+  function drawSprite(url, cx, cy, targetW, targetH = null, alpha = 1) {
+    const img = images.get(url);
+    if (!img || !img.complete || !img.naturalWidth) return false;
+    const h = targetH == null ? (targetW * img.naturalHeight) / img.naturalWidth : targetH;
+    if (ctx.globalAlpha !== alpha) ctx.globalAlpha = alpha;
+    ctx.drawImage(img, cx - targetW / 2, cy - h / 2, targetW, h);
+    if (alpha !== 1) ctx.globalAlpha = 1;
+    return true;
+  }
+
+  function drawWalls() {
+    const c = ctx;
+    // Тёмная заливка стен
+    c.fillStyle = '#141433';
+    for (let r = 0; r < CAKE_ROWS; r++) {
+      for (let col = 0; col < CAKE_COLS; col++) {
+        if (CAKE_MAZE[r][col] === '#') c.fillRect(col * CAKE_CELL, r * CAKE_CELL, CAKE_CELL + 0.5, CAKE_CELL + 0.5);
+      }
+    }
+    // Неоновый контур только по границам стен с коридорами
+    c.save();
+    c.strokeStyle = '#8b76ff';
+    c.lineWidth = 2;
+    c.lineCap = 'round';
+    c.shadowColor = 'rgba(124, 92, 255, 0.9)';
+    c.shadowBlur = 7;
+    c.beginPath();
+    const inset = 1.5;
+    for (let r = 0; r < CAKE_ROWS; r++) {
+      for (let col = 0; col < CAKE_COLS; col++) {
+        if (CAKE_MAZE[r][col] !== '#') continue;
+        const x = col * CAKE_CELL;
+        const y = r * CAKE_CELL;
+        const openUp = r === 0 || CAKE_MAZE[r - 1]?.[col] !== '#';
+        const openDown = r === CAKE_ROWS - 1 || CAKE_MAZE[r + 1]?.[col] !== '#';
+        const openLeft = col === 0 || CAKE_MAZE[r][col - 1] !== '#';
+        const openRight = col === CAKE_COLS - 1 || CAKE_MAZE[r][col + 1] !== '#';
+        if (openUp) {
+          c.moveTo(x + inset, y + inset);
+          c.lineTo(x + CAKE_CELL - inset, y + inset);
+        }
+        if (openDown) {
+          c.moveTo(x + inset, y + CAKE_CELL - inset);
+          c.lineTo(x + CAKE_CELL - inset, y + CAKE_CELL - inset);
+        }
+        if (openLeft) {
+          c.moveTo(x + inset, y + inset);
+          c.lineTo(x + inset, y + CAKE_CELL - inset);
+        }
+        if (openRight) {
+          c.moveTo(x + CAKE_CELL - inset, y + inset);
+          c.lineTo(x + CAKE_CELL - inset, y + CAKE_CELL - inset);
+        }
+      }
+    }
+    c.stroke();
+    c.restore();
+  }
+
+  function drawItems(t) {
+    if (!state) return;
+    for (const [cell, kind] of state.pellets) {
+      const [r, c] = cell.split(',').map(Number);
+      const x = c * CAKE_CELL + CAKE_CELL / 2;
+      const y = r * CAKE_CELL + CAKE_CELL / 2;
+      if (kind === 'pellet') {
+        const pulse = 1 + Math.sin(t / 170 + r + c) * 0.12;
+        const radius = 15 * pulse;
+        const grad = ctx.createRadialGradient(x, y, 1, x, y, radius);
+        grad.addColorStop(0, 'rgba(255, 230, 150, 0.55)');
+        grad.addColorStop(1, 'rgba(255, 230, 150, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        drawSprite(CAKE_EXTRA_URLS.pellet, x, y, 21 * pulse);
+      } else {
+        drawSprite(CAKE_EXTRA_URLS.dot, x, y, 10.5);
+      }
+    }
+    for (const [cell, treat] of state.treats) {
+      const [r, c] = cell.split(',').map(Number);
+      const x = c * CAKE_CELL + CAKE_CELL / 2;
+      const y = r * CAKE_CELL + CAKE_CELL / 2 + Math.sin(t / 260 + c * 0.7) * 1.4;
+      const url = CAKE_EXTRA_URLS[treat];
+      if (url) drawSprite(url, x, y, 23);
+    }
+  }
+
+  function drawGhost(ghost, powered, poweredLeft, t) {
+    if (!ghost || ghost.mode === 'eaten') return;
+    const pos = cakePosition(ghost);
+    const x = pos.x * CAKE_CELL + CAKE_CELL / 2;
+    const y = pos.y * CAKE_CELL + CAKE_CELL / 2 + Math.sin(t / 190 + ghost.id * 1.7) * 1.1;
+    const r = 10;
+    const waiting = ghost.mode === 'waiting';
+    const frightened = ghost.mode === 'frightened';
+    const blink = frightened && poweredLeft < 1700 && Math.floor(poweredLeft / 170) % 2 === 0;
+    const bodyColor = frightened ? (blink ? '#f3f5ff' : '#4055e6') : ghost.color || CAKE_GHOST_COLORS[ghost.id] || '#ff4d6d';
+    const faceColor = frightened && blink ? '#24285a' : '#ffffff';
+    const pupilColor = frightened ? (blink ? '#24285a' : '#ffffff') : '#14142b';
+
+    ctx.save();
+    ctx.globalAlpha = waiting ? 0.42 : 1;
+    ctx.translate(x, y);
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath();
+    ctx.moveTo(-r, r * 0.92);
+    ctx.lineTo(-r, 0);
+    ctx.arc(0, 0, r, Math.PI, 0, false);
+    ctx.lineTo(r, r * 0.92);
+    ctx.quadraticCurveTo(r * 0.67, r * 0.56, r * 0.34, r * 0.92);
+    ctx.quadraticCurveTo(0, r * 0.56, -r * 0.34, r * 0.92);
+    ctx.quadraticCurveTo(-r * 0.67, r * 0.56, -r, r * 0.92);
+    ctx.closePath();
+    ctx.fill();
+    // блик сверху
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.32, -r * 0.42, r * 0.42, r * 0.24, -0.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (frightened) {
+      // испуганные глазки-точки и волнистый рот
+      ctx.fillStyle = faceColor;
+      ctx.beginPath();
+      ctx.arc(-r * 0.36, -r * 0.14, 1.9, 0, Math.PI * 2);
+      ctx.arc(r * 0.36, -r * 0.14, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = faceColor;
+      ctx.lineWidth = 1.6;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.55, r * 0.36);
+      ctx.lineTo(-r * 0.28, r * 0.2);
+      ctx.lineTo(0, r * 0.36);
+      ctx.lineTo(r * 0.28, r * 0.2);
+      ctx.lineTo(r * 0.55, r * 0.36);
+      ctx.stroke();
+    } else {
+      const vec = DIR_VECTORS[ghost.dir] || DIR_VECTORS.left;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.38, -r * 0.12, 3, 3.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(r * 0.38, -r * 0.12, 3, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = pupilColor;
+      ctx.beginPath();
+      ctx.arc(-r * 0.38 + vec.x * 1.2, -r * 0.12 + vec.y * 1.2, 1.55, 0, Math.PI * 2);
+      ctx.arc(r * 0.38 + vec.x * 1.2, -r * 0.12 + vec.y * 1.2, 1.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawPlayer(t) {
+    if (!state) return;
+    const p = state.player;
+    const pos = cakePosition(p);
+    const x = pos.x * CAKE_CELL + CAKE_CELL / 2;
+    const y = pos.y * CAKE_CELL + CAKE_CELL / 2;
+    const hurt = state.phase === 'dying' || state.phase === 'lost';
+    const poweredNow = state.poweredUntil > state.time;
+
+    if (!hurt) {
+      const poweredLeft = state.poweredUntil - state.time;
+      if (poweredLeft > 0) {
+        const pulse = 1 + Math.sin(t / 120) * 0.1;
+        const radius = (25 + Math.sin(t / 90) * 2) * pulse;
+        const grad = ctx.createRadialGradient(x, y, 4, x, y, radius);
+        grad.addColorStop(0, 'rgba(120, 225, 255, 0.65)');
+        grad.addColorStop(0.55, 'rgba(80, 155, 255, 0.3)');
+        grad.addColorStop(1, 'rgba(80, 155, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 2;
+    if (hurt) {
+      drawSprite(CAKE_EXTRA_URLS.dead, x, y, CAKE_CELL * 1.5);
+    } else {
+      const dir = p.dir && CAKE_FRAME_URLS[p.dir] ? p.dir : 'right';
+      const moving = p.nr !== null;
+      const frame =
+        state.phase === 'won' ? 0 : moving || poweredNow ? Math.floor(t / (poweredNow ? 58 : 72)) % FRAME_COUNT : 0;
+      drawSprite(CAKE_FRAME_URLS[dir][frame], x, y + (dir === 'up' || dir === 'down' ? 1 : 0), CAKE_CELL * 1.5);
+    }
+    ctx.restore();
+  }
+
+  function drawEffects() {
+    for (const fx of effects) {
+      const k = clamp01(fx.life / fx.max);
+      if (fx.kind === 'spark') {
+        ctx.globalAlpha = k;
+        ctx.fillStyle = fx.color;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, fx.size * (0.55 + k * 0.6), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (fx.kind === 'popup') {
+        ctx.globalAlpha = Math.min(1, k * 1.8);
+        ctx.font = '800 12px Manrope, "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(8, 8, 18, 0.85)';
+        ctx.fillStyle = fx.color;
+        ctx.strokeText(fx.text, fx.x, fx.y);
+        ctx.fillText(fx.text, fx.x, fx.y);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function draw(t = 0) {
+    if (!ctx) return;
+    ctx.clearRect(0, 0, BOARD, BOARD);
+    const bg = ctx.createRadialGradient(BOARD / 2, BOARD / 2, 30, BOARD / 2, BOARD / 2, BOARD * 0.74);
+    bg.addColorStop(0, '#161632');
+    bg.addColorStop(1, '#090914');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, BOARD, BOARD);
+    drawWalls();
+    if (!state) return;
+    drawItems(t);
+    const powered = state.time < state.poweredUntil;
+    const poweredLeft = Math.max(0, state.poweredUntil - state.time);
+    for (const ghost of state.ghosts) drawGhost(ghost, powered, poweredLeft, t);
+    drawPlayer(t);
+    drawEffects();
+    if (phase === 'paused') {
+      ctx.fillStyle = 'rgba(7, 7, 16, 0.38)';
+      ctx.fillRect(0, 0, BOARD, BOARD);
+    }
+  }
+
+  function loop(ts) {
+    raf = 0;
+    if (!isOpen) return;
+    const dt = lastTs ? Math.min(80, Math.max(0, ts - lastTs)) : 16;
+    lastTs = ts;
+
+    if (state && !paused && (phase === 'playing' || phase === 'dying')) {
+      const wasDying = state.phase === 'dying';
+      const events = stepCakeGame(state, dt);
+      handleEvents(events);
+      if (state.phase === 'won') finishGame('won');
+      else if (state.phase === 'lost') finishGame('lost');
+      else if (state.phase === 'dying') setPhase('dying');
+      else if (wasDying && state.phase === 'playing') setPhase('playing');
+    }
+
+    if (state) {
+      if (!paused) updateEffects(dt);
+      draw(phase === 'paused' ? playTime() : state.time);
+      syncHud();
+    }
+
+    if (isOpen && (phase === 'playing' || phase === 'dying' || phase === 'paused' || phase === 'won' || phase === 'lost')) {
+      raf = requestAnimationFrame(loop);
+    }
+  }
+
+  // ---------- Открытие и закрытие ----------
+
+  function open() {
+    if (isOpen || document.body.dataset.screen !== 'landing') return;
+    isOpen = true;
+    lastFocus = document.activeElement;
+    lastTs = 0;
+    state = null;
+    paused = false;
+    effects = [];
+    swipe = null;
+    modal.hidden = false;
+    document.body.classList.add('cake-open');
+    sfx.unlock();
+    preload();
+    syncPauseUi();
+    startIntro();
+    try {
+      closeBtn?.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function close(focusBack = true) {
+    if (!isOpen) return;
+    isOpen = false;
+    clearIntroTimers();
+    stopLoop();
+    state = null;
+    paused = false;
+    effects = [];
+    swipe = null;
+    modal.hidden = true;
+    document.body.classList.remove('cake-open');
+    if (intro) intro.hidden = false;
+    if (play) play.hidden = true;
+    if (result) result.hidden = true;
+    if (pauseVeil) pauseVeil.hidden = true;
+    if (stage) stage.classList.remove('is-entering', 'is-chomping', 'is-eaten', 'is-second-bite');
+    if (crumbsHost) crumbsHost.replaceChildren();
+    if (heroImg) heroImg.src = CAKE_FRAME_URLS.right[0];
+    setPhase('closed');
+    if (focusBack && document.body.dataset.screen === 'landing') {
+      const target = lastFocus && lastFocus.isConnected && typeof lastFocus.focus === 'function' ? lastFocus : cakeBtn;
+      try {
+        target.focus({ preventScroll: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  // ---------- События ----------
+
+  cakeBtn.addEventListener('click', open);
+  if (eggRoot) {
+    eggRoot.addEventListener('animationend', (e) => {
+      if (e.animationName === 'cakeEggPop') eggRoot.classList.remove('is-pop');
+    });
+  }
+  closeBtn?.addEventListener('click', () => close());
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) close();
+  });
+  againBtn?.addEventListener('click', restartGame);
+  doneBtn?.addEventListener('click', () => close());
+  pauseBtn?.addEventListener('click', togglePause);
+  resumeBtn?.addEventListener('click', resumeGame);
+  muteBtn?.addEventListener('click', toggleMute);
+  dpad?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cake-dir]');
+    if (!btn) return;
+    e.preventDefault();
+    setDirection(btn.dataset.cakeDir);
+  });
+  for (const btn of dpad ? dpad.querySelectorAll('[data-cake-dir]') : []) {
+    btn.addEventListener('pointerdown', (e) => {
+      // На тач-устройствах реагируем сразу, не дожидаясь click.
+      if (e.pointerType === 'mouse') return;
+      e.preventDefault();
+      setDirection(btn.dataset.cakeDir);
+    });
+  }
+
+  // Свайпы по полю
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!isOpen || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    swipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* без захвата свайп тоже работает */
+    }
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch {
+      /* ignore */
+    }
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!swipe || swipe.id !== e.pointerId) return;
+    const dx = e.clientX - swipe.x;
+    const dy = e.clientY - swipe.y;
+    swipe = null;
+    try {
+      canvas.releasePointerCapture(e.pointerId);
+    } catch {
+      /* захват уже снят */
+    }
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+    if (Math.abs(dx) >= Math.abs(dy)) setDirection(dx > 0 ? 'right' : 'left');
+    else setDirection(dy > 0 ? 'down' : 'up');
+  });
+  canvas.addEventListener('pointercancel', () => {
+    swipe = null;
+  });
+
+  function focusableItems() {
+    return [...modal.querySelectorAll('button, canvas[tabindex], [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
+      (el) => !el.disabled && !el.hidden && el.offsetParent !== null && !el.closest('[hidden]'),
+    );
+  }
+
+  function onKeyDown(e) {
+    if (!isOpen) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const key = e.key;
+    if (key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+      return;
+    }
+    if (key === 'Tab') {
+      const items = focusableItems();
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !modal.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !modal.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+      return;
+    }
+    if (phase === 'intro') return;
+    if (phase === 'won' || phase === 'lost') {
+      // На экране результата работают кнопки; P или Enter пусть не мешают.
+      return;
+    }
+    const targetTag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if ((key === ' ' || key === 'Spacebar') && targetTag === 'button') return;
+    const dir = KEY_DIRS[key] || KEY_DIRS[String(key).toLowerCase()];
+    if (dir) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (phase === 'paused') return;
+      setDirection(dir);
+      return;
+    }
+    if (key === 'p' || key === 'P' || key === 'з' || key === 'З') {
+      e.preventDefault();
+      togglePause();
+      return;
+    }
+    if (key === ' ' || key === 'Spacebar') {
+      e.preventDefault();
+      togglePause();
+    }
+  }
+  window.addEventListener('keydown', onKeyDown, true);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && isOpen && phase === 'playing') pauseGame();
+  });
+
+  // ---------- Отладочные хуки для автотестов (в UI не светятся) ----------
+
+  function debugSnapshot() {
+    if (!state) return null;
+    const p = state.player;
+    const pp = cakePosition(p);
+    const poweredLeft = Math.max(0, state.poweredUntil - state.time);
+    return {
+      open: isOpen,
+      phase,
+      gamePhase: state.phase,
+      time: state.time,
+      score: state.score,
+      lives: state.lives,
+      requiredLeft: state.requiredLeft,
+      requiredTotal: state.requiredTotal,
+      collected: state.requiredTotal - state.requiredLeft,
+      treatsLeft: state.treatsLeft,
+      powered: poweredLeft > 0,
+      poweredLeft,
+      player: { r: p.r, c: p.c, nr: p.nr, nc: p.nc, t: p.t, x: pp.x, y: pp.y, dir: p.dir, want: p.want },
+      ghosts: state.ghosts.map((g) => {
+        const gp = cakePosition(g);
+        return { id: g.id, r: g.r, c: g.c, x: gp.x, y: gp.y, mode: g.mode, dir: g.dir };
+      }),
+      effects: effects.length,
+    };
+  }
+
+  function debugTargetCell() {
+    const p = state.player;
+    if (p.nr !== null && p.nc !== null) return { r: p.nr, c: p.nc };
+    for (const dir of [p.want, p.dir, ...CAKE_DIR_ORDER]) {
+      if (dir && cakeCanMove(p.r, p.c, dir)) return cakeNextTile(p.r, p.c, dir);
+    }
+    return null;
+  }
+
+  function debugAlmostWin() {
+    if (!state || phase !== 'playing' || state.phase !== 'playing') return false;
+    const target = debugTargetCell();
+    if (!target) return false;
+    state.pellets = new Map([[`${target.r},${target.c}`, 'dot']]);
+    state.treats = new Map();
+    state.requiredLeft = 1;
+    state.treatsLeft = 0;
+    return true;
+  }
+
+  function debugCatchPlayer() {
+    if (!state || phase !== 'playing' || state.phase !== 'playing') return false;
+    state.lives = 1;
+    state.poweredUntil = 0;
+    state.combo = 0;
+    const g = state.ghosts[0];
+    const p = state.player;
+    g.r = p.r;
+    g.c = p.c;
+    g.nr = null;
+    g.nc = null;
+    g.t = 0;
+    g.dir = null;
+    g.mode = 'roam';
+    return true;
+  }
+
+  function debugCatchGhost() {
+    if (!state || phase !== 'playing' || state.phase !== 'playing') return false;
+    state.poweredUntil = Math.max(state.poweredUntil, state.time + 3000);
+    state.combo = 0;
+    for (const gh of state.ghosts) {
+      if (gh.mode === 'roam') gh.mode = 'frightened';
+    }
+    let ghost = state.ghosts.find((gh) => gh.mode === 'frightened');
+    if (!ghost) {
+      ghost = state.ghosts[0];
+      ghost.mode = 'frightened';
+    }
+    const p = state.player;
+    ghost.r = p.r;
+    ghost.c = p.c;
+    ghost.nr = null;
+    ghost.nc = null;
+    ghost.t = 0;
+    ghost.dir = null;
+    return true;
+  }
+
+  return {
+    open,
+    close,
+    isOpen: () => isOpen,
+    isPlaying: () => phase === 'playing' || phase === 'dying' || phase === 'paused',
+    _debug: {
+      state: debugSnapshot,
+      almostWin: debugAlmostWin,
+      catchPlayer: debugCatchPlayer,
+      catchGhost: debugCatchGhost,
+    },
+  };
+}

@@ -12,6 +12,7 @@ import { getVideoInfo, getCreatorAvatar, forgetAvatar } from './tiktok.js';
 import { createMusicPlayer } from './music.js';
 import { createEasterEgg } from './easter.js';
 import { createCaptcha } from './captcha.js';
+import { createCakeGame } from './cake.js';
 
 const SITE_URL = 'https://cherebuhh.github.io/tiktok-recap-2026/';
 const $ = (id) => document.getElementById(id);
@@ -40,6 +41,7 @@ let confettiTimer = 0;
 let confetti = null;
 let easterEgg = null;
 let captcha = null;
+let cakeGame = null;
 let soundPanelOpen = false;
 
 // Кэш обещаний по публичным ссылкам, чтобы не дёргать сервис повторно при перелистывании
@@ -77,8 +79,11 @@ function showScreen(name) {
   }
   if (easterEgg) easterEgg.close();
   if (captcha) captcha.close();
+  if (cakeGame) cakeGame.close(false);
   const egg = $('egg');
   if (egg) egg.hidden = name !== 'landing';
+  const cakeEgg = $('cakeEgg');
+  if (cakeEgg) cakeEgg.hidden = name !== 'landing';
   document.body.dataset.screen = name;
   document.documentElement.classList.toggle('is-recap', name === 'recap');
   $('landing').hidden = name !== 'landing';
@@ -736,6 +741,9 @@ function init() {
   confetti = createConfetti($('confetti'));
   easterEgg = createEasterEgg();
   captcha = createCaptcha();
+  cakeGame = createCakeGame();
+  // Отладочный доступ к мини-игре только при явном флаге ?cake-test=1 (для автотестов).
+  if (new URLSearchParams(window.location.search).has('cake-test')) window.__cakeGame = cakeGame;
   showScreen('landing');
 
   const fileInput = $('fileInput');
@@ -784,6 +792,7 @@ function init() {
     e.preventDefault();
     dragDepth = 0;
     document.body.classList.remove('is-dragging');
+    if (cakeGame && cakeGame.isOpen()) return;
     if (!captcha || captcha.isOpen()) return;
     // Копируем FileList сразу: после события drop объект dataTransfer может опустеть.
     const files = e.dataTransfer.files ? [...e.dataTransfer.files] : [];
