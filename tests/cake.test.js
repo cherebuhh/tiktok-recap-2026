@@ -341,9 +341,9 @@ test('торт: встреча с тенью отнимает жизнь, зат
 });
 
 test('торт: все спрайты — локальные WebP с прозрачностью, без лишних файлов', () => {
-  assert.equal(Object.keys(CAKE_FRAME_URLS).length, 4);
+  assert.deepEqual(Object.keys(CAKE_FRAME_URLS), ['right', 'left'], 'кадры только для взгляда вправо и влево');
   const frames = [];
-  for (const dir of ['right', 'left', 'up', 'down']) {
+  for (const dir of ['right', 'left']) {
     assert.equal(CAKE_FRAME_URLS[dir].length, 6, `${dir}: шесть кадров`);
     for (let i = 0; i < 6; i++) {
       const url = CAKE_FRAME_URLS[dir][i];
@@ -351,26 +351,26 @@ test('торт: все спрайты — локальные WebP с прозр�
       frames.push(url);
     }
   }
-  assert.equal(frames.length, 24);
+  assert.equal(frames.length, 12);
   assert.equal(CAKE_EXTRA_URLS.cake, 'assets/easter/cake-game/cake.webp');
   assert.equal(CAKE_EXTRA_URLS.dead, 'assets/easter/cake-game/hero-dead.webp');
-  for (const name of ['dot', 'pellet', 'cherry', 'strawberry', 'star']) {
+  for (const name of ['pellet', 'cherry', 'strawberry', 'star']) {
     assert.equal(CAKE_EXTRA_URLS[name], `assets/easter/cake-game/${name}.webp`);
   }
-  assert.equal(CAKE_ASSET_URLS.length, 31);
-  assert.equal(new Set(CAKE_ASSET_URLS).size, 31, 'все URL уникальны');
+  assert.equal(CAKE_EXTRA_URLS.dot, undefined, 'отдельной жёлтой точки больше нет — вместо неё торт');
+  assert.equal(CAKE_ASSET_URLS.length, 18);
+  assert.equal(new Set(CAKE_ASSET_URLS).size, 18, 'все URL уникальны');
   assert.ok(CAKE_ASSET_URLS.every((u) => /^assets\/easter\/cake-game\/[a-z0-9-]+\.webp$/.test(u)), 'только локальные ассеты');
 
   const expected = new Map([
     ['cake', { w: 280, h: 335 }],
     ['dead', { w: 160, h: 140 }],
-    ['dot', { w: 24, h: 24 }],
     ['pellet', { w: 36, h: 36 }],
     ['cherry', { w: 56, h: 56 }],
     ['strawberry', { w: 56, h: 61 }],
     ['star', { w: 56, h: 56 }],
   ]);
-  const frameSizes = { right: [176, 154], left: [176, 154], up: [176, 132], down: [176, 147] };
+  const frameSizes = { right: [176, 154], left: [176, 154] };
   const seen = new Set();
   let total = 0;
   let framesBytes = 0;
@@ -399,12 +399,16 @@ test('торт: все спрайты — локальные WebP с прозр�
     seen.add(url);
     total += info.bytes;
   }
-  assert.ok(framesBytes < 290_000, `24 кадра персонажа весят ${framesBytes} байт`);
-  assert.ok(total < 320_000, `все ассеты мини-игры весят ${total} байт вместо исходных ~2,5 МБ`);
+  assert.ok(framesBytes < 150_000, `12 кадров персонажа весят ${framesBytes} байт`);
+  assert.ok(total < 190_000, `все ассеты мини-игры весят ${total} байт вместо исходных ~2,5 МБ`);
 
   const dirFiles = readdirSync(join(ROOT, 'assets/easter/cake-game')).sort();
   assert.deepEqual(dirFiles, [...seen].map((u) => u.split('/').pop()).sort(), 'в папке нет неиспользуемых файлов');
-  assert.equal(dirFiles.length, 31);
+  assert.equal(dirFiles.length, 18);
+
+  const js = readText('js/cake.js');
+  assert.ok(js.includes('ctx.rotate(') && js.includes('CAKE_FRAME_URLS.right[frame]'), 'вверх и вниз персонаж поворачивается из кадра «вправо»');
+  assert.ok(js.includes('drawSprite(CAKE_EXTRA_URLS.cake,') && !js.includes('CAKE_EXTRA_URLS.dot'), 'обычные точки рисуются тортиком');
 });
 
 test('торт: разметка, тексты, доступность и подключение версий на главной', () => {
@@ -412,8 +416,9 @@ test('торт: разметка, тексты, доступность и под
   assert.match(html, /href="css\/cake\.css\?v=[\w.-]+"/, 'стили мини-игры подключены с версией против старого кэша');
   assert.match(html, /<script[^>]+src="js\/app\.js\?v=[\w.-]+"[^>]*><\/script>/, 'app.js подключён с версией');
   assert.ok(!/\?v=20261227d/.test(html), 'старая версия ассетов не осталась в index.html');
-  assert.ok(html.includes('css/cake.css?v=20261227e'));
-  assert.ok(html.includes('js/app.js?v=20261227e'));
+  assert.ok(html.includes('css/cake.css?v=20261227f'));
+  assert.ok(html.includes('js/app.js?v=20261227f'));
+  assert.ok(!/\?v=20261227e/.test(html), 'версия e тоже не должна оставаться в index.html');
 
   const mainEnd = html.indexOf('</main>');
   const footer = html.indexOf('<footer');
@@ -424,7 +429,9 @@ test('торт: разметка, тексты, доступность и под
   assert.ok(eggBlock.includes('id="cakeBtn"'), 'кусочек торта — кнопка');
   assert.match(eggBlock, /<button id="cakeBtn"[^>]*type="button"[^>]*aria-label="[^"]*торт[^"]*"/i, 'у кнопки торта есть доступное имя');
   assert.match(eggBlock, /<img[^>]+src="assets\/easter\/cake-game\/cake\.webp"[^>]+alt=""/, 'картинка торта декоративная (alt="")');
-  assert.ok(eggBlock.includes('Пасхалка №3'), 'у торта есть подпись «Пасхалка №3»');
+  const cakeBtnBlock = eggBlock.match(/<button id="cakeBtn"[\s\S]*?<\/button>/)?.[0] || '';
+  assert.ok(cakeBtnBlock && !/Пасхалк|cake-egg-tag|<span/i.test(cakeBtnBlock), 'возле кнопки с тортом нет подписи «Пасхалка №3»');
+  assert.ok(!/cake-egg-tag/.test(readText('css/cake.css')), 'стилей удалённой подписи не осталось');
 
   const modalMatch = html.match(/<div id="cakeModal"[^>]*>/);
   assert.ok(modalMatch, 'есть окно мини-игры');

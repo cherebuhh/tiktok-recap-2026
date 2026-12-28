@@ -76,26 +76,6 @@
   animation: cakeEggFloat 4.6s ease-in-out infinite;
 }
 
-.cake-egg-tag {
-  position: absolute;
-  top: 0;
-  left: 76px;
-  z-index: 2;
-  padding: 4px 9px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 209, 102, 0.38);
-  background: rgba(18, 16, 28, 0.92);
-  color: #ffe1a3;
-  font-size: 10.5px;
-  font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.8), 0 0 16px -6px rgba(255, 209, 102, 0.55);
-  transform: rotate(4deg);
-  pointer-events: none;
-}
-
 /* ---------- Модальное окно ---------- */
 
 body.cake-open {
@@ -826,13 +806,6 @@ body.cake-open {
   .cake-egg-img {
     height: 102px;
     margin-top: 6px;
-  }
-
-  .cake-egg-tag {
-    top: 0;
-    left: 54px;
-    padding: 3px 7px;
-    font-size: 9.5px;
   }
 }
 

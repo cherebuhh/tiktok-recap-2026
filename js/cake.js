@@ -25,7 +25,9 @@ import {
 
 const BASE = 'assets/easter/cake-game/';
 const FRAME_COUNT = 6;
-const DIR_NAMES = ['right', 'left', 'up', 'down'];
+// Отдельные кадры есть только для взгляда вправо и влево. Для движения вверх и вниз
+// берётся кадр «вправо» и поворачивается на 90° (см. drawPlayer).
+const DIR_NAMES = ['right', 'left'];
 
 export const CAKE_FRAME_URLS = Object.freeze(
   Object.fromEntries(
@@ -39,7 +41,6 @@ export const CAKE_FRAME_URLS = Object.freeze(
 export const CAKE_EXTRA_URLS = Object.freeze({
   cake: `${BASE}cake.webp`,
   dead: `${BASE}hero-dead.webp`,
-  dot: `${BASE}dot.webp`,
   pellet: `${BASE}pellet.webp`,
   cherry: `${BASE}cherry.webp`,
   strawberry: `${BASE}strawberry.webp`,
@@ -761,7 +762,8 @@ export function createCakeGame() {
         ctx.fill();
         drawSprite(CAKE_EXTRA_URLS.pellet, x, y, 21 * pulse);
       } else {
-        drawSprite(CAKE_EXTRA_URLS.dot, x, y, 10.5);
+        // Обычные точки — маленькие тортики (тот же спрайт торта, что и в пасхалке).
+        drawSprite(CAKE_EXTRA_URLS.cake, x, y + 0.5, 13.5);
       }
     }
     for (const [cell, treat] of state.treats) {
@@ -871,11 +873,22 @@ export function createCakeGame() {
     if (hurt) {
       drawSprite(CAKE_EXTRA_URLS.dead, x, y, CAKE_CELL * 1.5);
     } else {
-      const dir = p.dir && CAKE_FRAME_URLS[p.dir] ? p.dir : 'right';
+      const vertical = p.dir === 'up' || p.dir === 'down';
+      const facing = p.dir === 'left' ? 'left' : 'right';
       const moving = p.nr !== null;
       const frame =
         state.phase === 'won' ? 0 : moving || poweredNow ? Math.floor(t / (poweredNow ? 58 : 72)) % FRAME_COUNT : 0;
-      drawSprite(CAKE_FRAME_URLS[dir][frame], x, y + (dir === 'up' || dir === 'down' ? 1 : 0), CAKE_CELL * 1.5);
+      if (vertical) {
+        // Вверх/вниз — повёрнутый кадр «вправо»: собственные кадры up/down из листа
+        // выглядят перекошенными, а поворот бокового кадра смотрится аккуратно.
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(p.dir === 'up' ? -Math.PI / 2 : Math.PI / 2);
+        drawSprite(CAKE_FRAME_URLS.right[frame], 0, 0, CAKE_CELL * 1.5);
+        ctx.restore();
+      } else {
+        drawSprite(CAKE_FRAME_URLS[facing][frame], x, y, CAKE_CELL * 1.5);
+      }
     }
     ctx.restore();
   }
@@ -1189,12 +1202,13 @@ export function createCakeGame() {
     state.combo = 0;
     const g = state.ghosts[0];
     const p = state.player;
+    // Ставим тень точно в текущую точку персонажа, даже если он на середине клетки.
     g.r = p.r;
     g.c = p.c;
-    g.nr = null;
-    g.nc = null;
-    g.t = 0;
-    g.dir = null;
+    g.nr = p.nr;
+    g.nc = p.nc;
+    g.t = p.t;
+    g.dir = p.dir;
     g.mode = 'roam';
     return true;
   }
@@ -1212,12 +1226,13 @@ export function createCakeGame() {
       ghost.mode = 'frightened';
     }
     const p = state.player;
+    // Копируем и отрезок пути персонажа, иначе на ходу тень окажется не в той же точке.
     ghost.r = p.r;
     ghost.c = p.c;
-    ghost.nr = null;
-    ghost.nc = null;
-    ghost.t = 0;
-    ghost.dir = null;
+    ghost.nr = p.nr;
+    ghost.nc = p.nc;
+    ghost.t = p.t;
+    ghost.dir = p.dir;
     return true;
   }
 
