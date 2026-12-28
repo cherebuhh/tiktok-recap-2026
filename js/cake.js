@@ -63,6 +63,11 @@ export const CAKE_ASSET_URLS = Object.freeze([
   ...CAKE_GHOST_URLS.flatMap((frames) => Object.values(frames)),
 ]);
 
+// Фоновая музыка мини-игры: локальный файл, грузится только при открытии пасхалки.
+export const CAKE_MUSIC_URL = `${BASE}music.m4a`;
+export const CAKE_SOUND_LS_KEY = 'ttr:cake-sound:v1';
+export const CAKE_DEFAULT_VOLUME = 0.45;
+
 const KEY_DIRS = {
   ArrowUp: 'up',
   ArrowDown: 'down',
@@ -113,14 +118,42 @@ const PLAY_COPY = {
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
+function readCakeSoundSettings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CAKE_SOUND_LS_KEY) || 'null');
+    if (raw && typeof raw === 'object') {
+      const v = Number(raw.volume);
+      return {
+        volume: Number.isFinite(v) ? clamp01(v) : CAKE_DEFAULT_VOLUME,
+        muted: !!raw.muted,
+      };
+    }
+  } catch {
+    /* localStorage может быть недоступен */
+  }
+  return { volume: CAKE_DEFAULT_VOLUME, muted: false };
+}
+
+function writeCakeSoundSettings(volume, muted) {
+  try {
+    localStorage.setItem(
+      CAKE_SOUND_LS_KEY,
+      JSON.stringify({ volume: Math.round(clamp01(volume) * 100) / 100, muted: !!muted }),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Небольшой синтезатор звуков на Web Audio — без внешних файлов. */
-function createSfx() {
+function createSfx(initial = {}) {
   let ctx = null;
-  let muted = false;
+  let muted = !!initial.muted;
+  let volume = Number.isFinite(Number(initial.volume)) ? clamp01(Number(initial.volume)) : CAKE_DEFAULT_VOLUME;
   let chompFlip = false;
 
   function ensure() {
-    if (muted) return null;
+    if (muted || volume <= 0) return null;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
@@ -138,6 +171,8 @@ function createSfx() {
   function tone(freq, start, dur, type = 'square', vol = 0.035, endFreq = null) {
     const audio = ensure();
     if (!audio) return;
+    const level = clamp01(vol * volume);
+    if (level <= 0.0001) return;
     try {
       const t = audio.currentTime + start;
       const osc = audio.createOscillator();
@@ -146,7 +181,7 @@ function createSfx() {
       osc.frequency.setValueAtTime(Math.max(20, freq), t);
       if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(vol, t + Math.min(0.012, dur * 0.3));
+      gain.gain.linearRampToValueAtTime(level, t + Math.min(0.012, dur * 0.3));
       gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       osc.connect(gain).connect(audio.destination);
       osc.start(t);
@@ -157,7 +192,7 @@ function createSfx() {
   }
 
   function play(name) {
-    if (muted) return;
+    if (muted || volume <= 0) return;
     if (name === 'chomp') {
       chompFlip = !chompFlip;
       tone(chompFlip ? 430 : 330, 0, 0.055, 'square', 0.022, chompFlip ? 520 : 400);
@@ -196,9 +231,16 @@ function createSfx() {
     get muted() {
       return muted;
     },
+    get volume() {
+      return volume;
+    },
     setMuted(value) {
       muted = !!value;
       if (!muted) ensure();
+    },
+    setVolume(value) {
+      const next = Number(value);
+      volume = Number.isFinite(next) ? clamp01(next) : 0;
     },
   };
 }
@@ -230,6 +272,9 @@ export function createCakeGame() {
   const powerFill = $('cakePowerFill');
   const pauseBtn = $('cakePauseBtn');
   const muteBtn = $('cakeMuteBtn');
+  const volumeRange = $('cakeVolume');
+  const volumeValue = $('cakeVolumeValue');
+  const musicEl = $('cakeMusic');
   const canvas = $('cakeCanvas');
   const result = $('cakeResult');
   const resultKicker = $('cakeResultKicker');
@@ -246,7 +291,8 @@ export function createCakeGame() {
   }
 
   const ctx = canvas.getContext('2d');
-  const sfx = createSfx();
+  const sound = readCakeSoundSettings();
+  const sfx = createSfx(sound);
   const images = new Map();
   const reducedMotion = () =>
     typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -437,6 +483,77 @@ export function createCakeGame() {
 
   // ---------- Игровой процесс ----------
 
+  function syncSoundUi() {
+    const pct = Math.round(clamp01(sound.volume) * 100);
+    if (volumeRange) {
+      if (String(volumeRange.value) !== String(pct)) volumeRange.value = String(pct);
+      volumeRange.setAttribute('aria-valuetext', `${pct}%`);
+    }
+    if (volumeValue) volumeValue.textContent = `${pct}%`;
+    if (musicEl) {
+      musicEl.volume = clamp01(sound.volume);
+      musicEl.muted = !!sound.muted;
+    }
+    if (muteBtn) {
+      const muted = !!sound.muted;
+      muteBtn.textContent = muted ? '🔇' : '🔊';
+      muteBtn.setAttribute('aria-label', muted ? 'Включить звук' : 'Выключить звук');
+      muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+      muteBtn.title = muted ? 'Включить звук' : 'Выключить звук';
+    }
+  }
+
+  function applySound({ persist = true, unlock = false } = {}) {
+    sfx.setVolume(sound.volume);
+    sfx.setMuted(sound.muted);
+    if (unlock && !sound.muted) sfx.unlock();
+    if (persist) writeCakeSoundSettings(sound.volume, sound.muted);
+    syncSoundUi();
+  }
+
+  function ensureMusicSource() {
+    if (!musicEl) return false;
+    if (!musicEl.getAttribute('src')) {
+      musicEl.src = CAKE_MUSIC_URL;
+      try {
+        musicEl.load();
+      } catch {
+        /* плеер сам загрузит трек при play() */
+      }
+    }
+    return true;
+  }
+
+  function playMusic() {
+    if (!isOpen || !ensureMusicSource()) return;
+    syncSoundUi();
+    try {
+      const p = musicEl.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      /* музыка не критична для игры */
+    }
+  }
+
+  function pauseMusic() {
+    try {
+      musicEl?.pause();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function resetMusic() {
+    pauseMusic();
+    if (musicEl) {
+      try {
+        musicEl.currentTime = 0;
+      } catch {
+        /* метаданные ещё не загружены */
+      }
+    }
+  }
+
   function syncPauseUi() {
     const isPaused = phase === 'paused';
     if (pauseBtn) {
@@ -447,12 +564,7 @@ export function createCakeGame() {
       pauseBtn.disabled = phase === 'won' || phase === 'lost' || phase === 'intro';
     }
     if (pauseVeil) pauseVeil.hidden = !isPaused;
-    if (muteBtn) {
-      muteBtn.textContent = sfx.muted ? '🔇' : '🔊';
-      muteBtn.setAttribute('aria-label', sfx.muted ? 'Включить звук' : 'Выключить звук');
-      muteBtn.setAttribute('aria-pressed', sfx.muted ? 'true' : 'false');
-      muteBtn.title = sfx.muted ? 'Включить звук' : 'Выключить звук';
-    }
+    syncSoundUi();
   }
 
   function setDirection(dir) {
@@ -625,6 +737,7 @@ export function createCakeGame() {
     setupCanvas();
     syncHud();
     sfx.play('start');
+    playMusic();
     draw(0);
     try {
       canvas.focus({ preventScroll: true });
@@ -662,6 +775,7 @@ export function createCakeGame() {
   function pauseGame() {
     if (phase !== 'playing' || paused) return;
     paused = true;
+    pauseMusic();
     setPhase('paused');
     syncPauseUi();
     try {
@@ -675,6 +789,7 @@ export function createCakeGame() {
     if (phase !== 'paused' || !paused) return;
     paused = false;
     setPhase(state && state.phase === 'dying' ? 'dying' : 'playing');
+    playMusic();
     syncPauseUi();
     lastTs = 0;
     try {
@@ -690,8 +805,15 @@ export function createCakeGame() {
   }
 
   function toggleMute() {
-    sfx.setMuted(!sfx.muted);
-    syncPauseUi();
+    sound.muted = !sound.muted;
+    applySound({ unlock: !sound.muted });
+  }
+
+  function setSoundVolume(value) {
+    const next = Number(value);
+    sound.volume = Number.isFinite(next) ? clamp01(next / 100) : 0;
+    if (sound.volume > 0 && sound.muted) sound.muted = false;
+    applySound({ unlock: !sound.muted });
   }
 
   // ---------- Отрисовка на canvas ----------
@@ -948,6 +1070,7 @@ export function createCakeGame() {
     document.body.classList.add('cake-open');
     sfx.unlock();
     preload();
+    playMusic();
     syncPauseUi();
     startIntro();
     try {
@@ -960,6 +1083,7 @@ export function createCakeGame() {
   function close(focusBack = true) {
     if (!isOpen) return;
     isOpen = false;
+    resetMusic();
     clearIntroTimers();
     stopLoop();
     state = null;
@@ -988,6 +1112,7 @@ export function createCakeGame() {
 
   // ---------- События ----------
 
+  syncSoundUi();
   cakeBtn.addEventListener('click', open);
   if (eggRoot) {
     eggRoot.addEventListener('animationend', (e) => {
@@ -1003,6 +1128,11 @@ export function createCakeGame() {
   pauseBtn?.addEventListener('click', togglePause);
   resumeBtn?.addEventListener('click', resumeGame);
   muteBtn?.addEventListener('click', toggleMute);
+  volumeRange?.addEventListener('input', () => setSoundVolume(volumeRange.value));
+  volumeRange?.addEventListener('pointerup', () => {
+    // После перетаскивания мышью/пальцем возвращаем управление стрелками игре.
+    if (document.activeElement === volumeRange) volumeRange.blur();
+  });
   dpad?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-cake-dir]');
     if (!btn) return;
@@ -1082,12 +1212,18 @@ export function createCakeGame() {
       }
       return;
     }
+    const targetTag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (
+      (targetTag === 'input' || targetTag === 'textarea' || targetTag === 'select') &&
+      ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', ' '].includes(key)
+    ) {
+      return;
+    }
     if (phase === 'intro') return;
     if (phase === 'won' || phase === 'lost') {
       // На экране результата работают кнопки; P или Enter пусть не мешают.
       return;
     }
-    const targetTag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
     if ((key === ' ' || key === 'Spacebar') && targetTag === 'button') return;
     const dir = KEY_DIRS[key] || KEY_DIRS[String(key).toLowerCase()];
     if (dir) {
@@ -1180,6 +1316,23 @@ export function createCakeGame() {
     return true;
   }
 
+  function debugAudio() {
+    return {
+      src: musicEl ? musicEl.getAttribute('src') || '' : '',
+      paused: musicEl ? musicEl.paused : null,
+      currentTime: musicEl ? Math.round(musicEl.currentTime * 100) / 100 : null,
+      duration: musicEl && Number.isFinite(musicEl.duration) ? Math.round(musicEl.duration * 10) / 10 : 0,
+      volume: musicEl ? Math.round(musicEl.volume * 100) / 100 : null,
+      muted: musicEl ? musicEl.muted : null,
+      loop: musicEl ? musicEl.loop : null,
+      readyState: musicEl ? musicEl.readyState : null,
+      volumeInput: volumeRange ? Number(volumeRange.value) : null,
+      volumeText: volumeValue ? volumeValue.textContent : '',
+      mutedState: !!sound.muted,
+      storedVolume: sound.volume,
+    };
+  }
+
   function debugCatchGhost() {
     if (!state || phase !== 'playing' || state.phase !== 'playing') return false;
     state.poweredUntil = Math.max(state.poweredUntil, state.time + 3000);
@@ -1210,6 +1363,7 @@ export function createCakeGame() {
     isPlaying: () => phase === 'playing' || phase === 'dying' || phase === 'paused',
     _debug: {
       state: debugSnapshot,
+      audio: debugAudio,
       almostWin: debugAlmostWin,
       catchPlayer: debugCatchPlayer,
       catchGhost: debugCatchGhost,

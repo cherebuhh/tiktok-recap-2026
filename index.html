@@ -15,16 +15,16 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/manrope-cyr.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/unbounded-cyr.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/fonts.css?v=20261227g">
-  <link rel="stylesheet" href="css/base.css?v=20261227g">
-  <link rel="stylesheet" href="css/landing.css?v=20261227g">
-  <link rel="stylesheet" href="css/easter.css?v=20261227g">
-  <link rel="stylesheet" href="css/captcha.css?v=20261227g">
-  <link rel="stylesheet" href="css/cake.css?v=20261227g">
-  <link rel="stylesheet" href="css/recap.css?v=20261227g">
-  <link rel="stylesheet" href="css/recap-slides.css?v=20261227g">
-  <link rel="stylesheet" href="css/recap-slides2.css?v=20261227g">
-  <script type="module" src="js/app.js?v=20261227g"></script>
+  <link rel="stylesheet" href="css/fonts.css?v=20261228a">
+  <link rel="stylesheet" href="css/base.css?v=20261228a">
+  <link rel="stylesheet" href="css/landing.css?v=20261228a">
+  <link rel="stylesheet" href="css/easter.css?v=20261228a">
+  <link rel="stylesheet" href="css/captcha.css?v=20261228a">
+  <link rel="stylesheet" href="css/cake.css?v=20261228a">
+  <link rel="stylesheet" href="css/recap.css?v=20261228a">
+  <link rel="stylesheet" href="css/recap-slides.css?v=20261228a">
+  <link rel="stylesheet" href="css/recap-slides2.css?v=20261228a">
+  <script type="module" src="js/app.js?v=20261228a"></script>
 </head>
 <body data-screen="landing">
 
@@ -320,6 +320,11 @@
             <button id="cakePauseBtn" type="button" class="cake-icon-btn" aria-label="Пауза" aria-pressed="false" title="Пауза (P)">⏸</button>
           </div>
         </div>
+        <div class="cake-volume">
+          <label id="cakeVolLabel" class="cake-volume-label" for="cakeVolume">Громкость</label>
+          <input id="cakeVolume" class="cake-volume-range" type="range" min="0" max="100" step="1" value="45" aria-label="Громкость музыки и звуков" title="Громкость музыки и звуков">
+          <output id="cakeVolumeValue" class="cake-volume-value" for="cakeVolume">45%</output>
+        </div>
         <div id="cakePower" class="cake-power" hidden>
           <span class="cake-power-label">Сила вкусняшки!</span>
           <span class="cake-power-bar" aria-hidden="true"><i id="cakePowerFill" class="cake-power-fill"></i></span>
@@ -351,6 +356,7 @@
           <p class="cake-hint">Стрелки или WASD · свайпы по полю · <kbd>P</kbd> — пауза · <kbd>Esc</kbd> — закрыть</p>
         </div>
       </div>
+      <audio id="cakeMusic" class="cake-music" loop preload="none"></audio>
     </div>
   </div>
   <audio id="eggSound" data-egg-voice="pop" src="assets/easter/popue.mp3" preload="auto"></audio>

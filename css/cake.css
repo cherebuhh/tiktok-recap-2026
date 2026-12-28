@@ -452,6 +452,56 @@ body.cake-open {
   cursor: default;
 }
 
+.cake-music {
+  display: none;
+}
+
+.cake-volume {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 420px;
+  margin: 0 auto 8px;
+  padding: 0 2px;
+}
+
+.cake-volume-label {
+  flex: none;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.46);
+  white-space: nowrap;
+}
+
+.cake-volume-range {
+  width: 132px;
+  max-width: 42vw;
+  height: 20px;
+  margin: 0;
+  accent-color: #ffd166;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.cake-volume-range:focus-visible {
+  outline: 2px solid #25f4ee;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.cake-volume-value {
+  min-width: 32px;
+  flex: none;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: rgba(255, 255, 255, 0.82);
+}
+
 .cake-power {
   display: flex;
   align-items: center;
@@ -965,6 +1015,7 @@ body.cake-open {
   .cake-icon-btn,
   .cake-btn,
   .cake-dpad-btn,
+  .cake-volume-range,
   .cake-power-fill {
     transition: none;
   }
