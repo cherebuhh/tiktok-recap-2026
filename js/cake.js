@@ -382,8 +382,13 @@ export function createCakeGame() {
     if (!reduced && heroImg) {
       introFrameIndex = 0;
       const tick = () => {
-        introFrameIndex = (introFrameIndex + 1) % FRAME_COUNT;
-        if (heroImg) heroImg.src = CAKE_FRAME_URLS.right[introFrameIndex];
+        // Переключаем кадр только когда он уже загружен, иначе на медленной сети
+        // персонаж мог бы мигнуть пустым местом.
+        const next = (introFrameIndex + 1) % FRAME_COUNT;
+        const nextUrl = CAKE_FRAME_URLS.right[next];
+        if (!imageReady(nextUrl)) return;
+        introFrameIndex = next;
+        heroImg.src = nextUrl;
       };
       introFrameTimer = setInterval(tick, 78);
     }
@@ -397,7 +402,7 @@ export function createCakeGame() {
       spawnCrumbs(reduced ? 6 : 11, false);
       setNom('Ням!', true);
       sfx.play('crunch');
-      if (heroImg && reduced) heroImg.src = CAKE_FRAME_URLS.right[2];
+      if (heroImg && reduced && imageReady(CAKE_FRAME_URLS.right[2])) heroImg.src = CAKE_FRAME_URLS.right[2];
     });
     after(reduced ? 300 : 1130, () => {
       stage?.classList.remove('is-second-bite');
