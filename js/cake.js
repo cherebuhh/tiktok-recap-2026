@@ -65,8 +65,8 @@ export const CAKE_ASSET_URLS = Object.freeze([
 
 // Фоновая музыка мини-игры: локальный файл, грузится только при открытии пасхалки.
 export const CAKE_MUSIC_URL = `${BASE}music.m4a`;
-export const CAKE_SOUND_LS_KEY = 'ttr:cake-sound:v1';
-export const CAKE_DEFAULT_VOLUME = 0.45;
+export const CAKE_SOUND_LS_KEY = 'ttr:cake-sound:v2';
+export const CAKE_DEFAULT_VOLUME = 0.2;
 
 const KEY_DIRS = {
   ArrowUp: 'up',
@@ -151,6 +151,10 @@ function createSfx(initial = {}) {
   let muted = !!initial.muted;
   let volume = Number.isFinite(Number(initial.volume)) ? clamp01(Number(initial.volume)) : CAKE_DEFAULT_VOLUME;
   let chompFlip = false;
+  let noiseBuf = null;
+  const plays = Object.create(null);
+  let lastPlay = '';
+  let totalPlays = 0;
 
   function ensure() {
     if (muted || volume <= 0) return null;
@@ -168,10 +172,16 @@ function createSfx(initial = {}) {
     }
   }
 
+  // Эффекты не должны тонуть под музыкой: при 20% громкости они звучат примерно
+  // вполовину от максимума, а на нуле замолкают совсем.
+  function gainFor(vol) {
+    return clamp01(vol * Math.min(1, volume * 2.5));
+  }
+
   function tone(freq, start, dur, type = 'square', vol = 0.035, endFreq = null) {
     const audio = ensure();
     if (!audio) return;
-    const level = clamp01(vol * volume);
+    const level = gainFor(vol);
     if (level <= 0.0001) return;
     try {
       const t = audio.currentTime + start;
@@ -191,35 +201,109 @@ function createSfx(initial = {}) {
     }
   }
 
-  function play(name) {
+  function noise(start, dur, vol = 0.05, freq = 1200, q = 0.9, type = 'bandpass') {
+    const audio = ensure();
+    if (!audio) return;
+    const level = gainFor(vol);
+    if (level <= 0.0001) return;
+    try {
+      if (!noiseBuf) {
+        const len = Math.max(1, Math.floor(audio.sampleRate * 0.5));
+        noiseBuf = audio.createBuffer(1, len, audio.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      }
+      const t = audio.currentTime + start;
+      const src = audio.createBufferSource();
+      src.buffer = noiseBuf;
+      const filter = audio.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.setValueAtTime(freq, t);
+      filter.Q.value = q;
+      const gain = audio.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(level, t + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(filter).connect(gain).connect(audio.destination);
+      src.start(t);
+      src.stop(t + dur + 0.02);
+    } catch {
+      /* звук не критичен для игры */
+    }
+  }
+
+  function arp(notes, step, dur, type, vol) {
+    notes.forEach((freq, i) => tone(freq, i * step, dur, type, vol));
+  }
+
+  function chord(notes, start, dur, type, vol) {
+    notes.forEach((freq) => tone(freq, start, dur, type, vol));
+  }
+
+  function play(name, opts = {}) {
     if (muted || volume <= 0) return;
+    totalPlays++;
+    lastPlay = name;
+    plays[name] = (plays[name] || 0) + 1;
     if (name === 'chomp') {
       chompFlip = !chompFlip;
-      tone(chompFlip ? 430 : 330, 0, 0.055, 'square', 0.022, chompFlip ? 520 : 400);
+      noise(0, 0.035, 0.08, 2200, 1.1);
+      tone(chompFlip ? 430 : 330, 0, 0.055, 'square', 0.045, chompFlip ? 540 : 410);
+      tone(chompFlip ? 215 : 165, 0, 0.045, 'triangle', 0.04);
     } else if (name === 'crunch') {
-      tone(170, 0, 0.08, 'sawtooth', 0.05, 90);
-      tone(520, 0.04, 0.05, 'square', 0.025, 320);
+      noise(0, 0.12, 0.24, 850, 0.7);
+      noise(0.03, 0.08, 0.16, 1900, 1.1);
+      tone(150, 0, 0.1, 'sine', 0.13, 70);
+      tone(520, 0.035, 0.055, 'square', 0.05, 300);
     } else if (name === 'power') {
-      tone(300, 0, 0.12, 'triangle', 0.05, 620);
-      tone(620, 0.11, 0.16, 'triangle', 0.05, 980);
+      arp([392, 523, 659, 784], 0.065, 0.14, 'triangle', 0.08);
+      noise(0.05, 0.22, 0.07, 4200, 2.2, 'highpass');
+      tone(196, 0, 0.26, 'sine', 0.07, 392);
     } else if (name === 'treat') {
-      [523, 659, 784].forEach((f, i) => tone(f, i * 0.07, 0.11, 'triangle', 0.055));
+      arp([523, 659, 784, 1046], 0.06, 0.13, 'triangle', 0.09);
+      noise(0.1, 0.16, 0.06, 5200, 2.5, 'highpass');
     } else if (name === 'ghost') {
-      tone(880, 0, 0.09, 'triangle', 0.055, 1320);
-      tone(1320, 0.08, 0.14, 'triangle', 0.05, 990);
+      const pitch = Math.max(0.7, Math.min(1.8, Number(opts.pitch) || 1));
+      noise(0, 0.12, 0.11, 1400 * pitch, 0.8, 'bandpass');
+      tone(660 * pitch, 0, 0.12, 'triangle', 0.09, 1320 * pitch);
+      tone(990 * pitch, 0.045, 0.1, 'square', 0.045, 1480 * pitch);
+      tone(1320 * pitch, 0.09, 0.18, 'triangle', 0.085, 1980 * pitch);
+      tone(440 * pitch, 0.11, 0.14, 'sine', 0.06, 880 * pitch);
     } else if (name === 'hit') {
-      tone(320, 0, 0.32, 'sawtooth', 0.06, 70);
+      tone(320, 0, 0.34, 'sawtooth', 0.11, 65);
+      tone(90, 0, 0.3, 'sine', 0.12, 42);
+      noise(0, 0.22, 0.26, 320, 0.6, 'lowpass');
+    } else if (name === 'dying') {
+      tone(330, 0, 0.65, 'triangle', 0.06, 110);
+      tone(247, 0.18, 0.6, 'sine', 0.05, 82);
     } else if (name === 'respawn') {
-      tone(440, 0, 0.08, 'triangle', 0.04, 660);
-      tone(660, 0.08, 0.1, 'triangle', 0.035, 880);
+      arp([440, 587, 740], 0.07, 0.1, 'triangle', 0.075);
+      tone(880, 0.2, 0.14, 'sine', 0.05, 1100);
     } else if (name === 'powerEnd') {
-      tone(280, 0, 0.11, 'sine', 0.03, 160);
+      tone(360, 0, 0.12, 'sine', 0.065, 210);
+      tone(270, 0.09, 0.16, 'triangle', 0.06, 130);
+    } else if (name === 'powerWarn') {
+      tone(880, 0, 0.055, 'square', 0.045);
+      tone(880, 0.1, 0.055, 'square', 0.045);
+      tone(740, 0.2, 0.075, 'square', 0.05, 620);
     } else if (name === 'start') {
-      [392, 523, 659].forEach((f, i) => tone(f, i * 0.07, 0.12, 'triangle', 0.04));
+      arp([392, 523, 659, 784], 0.075, 0.14, 'triangle', 0.08);
+      tone(1046, 0.3, 0.2, 'triangle', 0.07);
+      noise(0.3, 0.14, 0.05, 5000, 2.2, 'highpass');
     } else if (name === 'win') {
-      [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, i * 0.1, 0.18, 'triangle', 0.06));
+      arp([523, 659, 784, 1046, 1318], 0.09, 0.17, 'triangle', 0.1);
+      chord([659, 784, 1046], 0.46, 0.5, 'triangle', 0.07);
+      noise(0.45, 0.35, 0.06, 5200, 2.4, 'highpass');
     } else if (name === 'lost') {
-      [330, 262, 196, 131].forEach((f, i) => tone(f, i * 0.13, 0.2, 'sawtooth', 0.045));
+      arp([392, 330, 262, 196, 131], 0.14, 0.24, 'sawtooth', 0.075);
+      tone(98, 0.56, 0.45, 'triangle', 0.08, 55);
+    } else if (name === 'pause') {
+      tone(440, 0, 0.07, 'sine', 0.06, 330);
+    } else if (name === 'resume') {
+      tone(330, 0, 0.07, 'sine', 0.06, 440);
+    } else if (name === 'ghostBack') {
+      tone(220, 0, 0.09, 'sine', 0.05, 110);
+      noise(0.02, 0.06, 0.05, 700, 1.2);
     }
   }
 
@@ -233,6 +317,9 @@ function createSfx(initial = {}) {
     },
     get volume() {
       return volume;
+    },
+    get stats() {
+      return { total: totalPlays, last: lastPlay, counts: { ...plays } };
     },
     setMuted(value) {
       muted = !!value;
@@ -326,6 +413,7 @@ export function createCakeGame() {
   let effects = [];
   let lastFocus = null;
   let swipe = null;
+  let powerWarnedFor = 0;
   let canvasDpr = 1;
 
   const BOARD = CAKE_COLS * CAKE_CELL;
@@ -513,14 +601,10 @@ export function createCakeGame() {
 
   function ensureMusicSource() {
     if (!musicEl) return false;
-    if (!musicEl.getAttribute('src')) {
-      musicEl.src = CAKE_MUSIC_URL;
-      try {
-        musicEl.load();
-      } catch {
-        /* плеер сам загрузит трек при play() */
-      }
-    }
+    // Не зовём load() вручную: установка src уже запускает загрузку, а play() сразу
+    // просит воспроизведение. Лишний load() мог перезапускать запрос и срывать старт
+    // на медленном соединении.
+    if (!musicEl.getAttribute('src')) musicEl.src = CAKE_MUSIC_URL;
     return true;
   }
 
@@ -633,7 +717,8 @@ export function createCakeGame() {
         spawnBurst(ev.c, ev.r, [TREAT_COLORS[ev.treat] || '#ffd166', '#ffffff', '#25f4ee'], 10, 1.1);
         spawnPopup(`+${ev.points}`, ev.c, ev.r, TREAT_COLORS[ev.treat] || '#ffd166');
       } else if (ev.type === 'ghost') {
-        sfx.play('ghost');
+        const combo = state ? Math.max(1, state.combo) : 1;
+        sfx.play('ghost', { pitch: 1 + (combo - 1) * 0.14 });
         spawnBurst(ev.x, ev.y, ['#bfefff', '#4be3ff', '#ffffff', '#7c5cff'], 14, 1.25);
         spawnPopup(`+${ev.points}`, ev.x, ev.y, '#bfefff');
       } else if (ev.type === 'hit') {
@@ -644,8 +729,12 @@ export function createCakeGame() {
           void canvas.offsetWidth;
           canvas.classList.add('is-hit');
         }
+      } else if (ev.type === 'dying') {
+        sfx.play('dying');
       } else if (ev.type === 'respawn') {
         sfx.play('respawn');
+      } else if (ev.type === 'ghostBack') {
+        sfx.play('ghostBack');
       } else if (ev.type === 'powerEnd') {
         sfx.play('powerEnd');
       }
@@ -710,6 +799,7 @@ export function createCakeGame() {
     paused = false;
     swipe = null;
     setPhase('playing');
+    powerWarnedFor = 0;
     syncPauseUi();
     setupCanvas();
     syncHud();
@@ -733,6 +823,7 @@ export function createCakeGame() {
     paused = false;
     swipe = null;
     setPhase('playing');
+    powerWarnedFor = 0;
     syncPauseUi();
     setupCanvas();
     syncHud();
@@ -776,6 +867,7 @@ export function createCakeGame() {
     if (phase !== 'playing' || paused) return;
     paused = true;
     pauseMusic();
+    sfx.play('pause');
     setPhase('paused');
     syncPauseUi();
     try {
@@ -790,6 +882,7 @@ export function createCakeGame() {
     paused = false;
     setPhase(state && state.phase === 'dying' ? 'dying' : 'playing');
     playMusic();
+    sfx.play('resume');
     syncPauseUi();
     lastTs = 0;
     try {
@@ -1038,6 +1131,13 @@ export function createCakeGame() {
       const wasDying = state.phase === 'dying';
       const events = stepCakeGame(state, dt);
       handleEvents(events);
+      if (state.poweredUntil && state.poweredUntil !== powerWarnedFor) {
+        const poweredLeft = state.poweredUntil - state.time;
+        if (poweredLeft > 0 && poweredLeft <= 1800) {
+          powerWarnedFor = state.poweredUntil;
+          sfx.play('powerWarn');
+        }
+      }
       if (state.phase === 'won') finishGame('won');
       else if (state.phase === 'lost') finishGame('lost');
       else if (state.phase === 'dying') setPhase('dying');
@@ -1330,6 +1430,7 @@ export function createCakeGame() {
       volumeText: volumeValue ? volumeValue.textContent : '',
       mutedState: !!sound.muted,
       storedVolume: sound.volume,
+      sfx: sfx.stats,
     };
   }
 

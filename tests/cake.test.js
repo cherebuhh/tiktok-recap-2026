@@ -439,9 +439,13 @@ test('торт: все спрайты — локальные WebP с прозр�
   assert.ok(existsSync(join(ROOT, CAKE_MUSIC_URL)), 'файл фоновой музыки существует');
   const music = read(CAKE_MUSIC_URL);
   assert.equal(music.toString('latin1', 4, 8), 'ftyp', 'музыка — контейнер MP4/M4A');
-  assert.ok(music.length > 1_000_000 && music.length < 12_000_000, `разумный вес трека ${music.length}`);
-  assert.equal(CAKE_SOUND_LS_KEY, 'ttr:cake-sound:v1');
-  assert.equal(CAKE_DEFAULT_VOLUME, 0.45);
+  assert.ok(music.length > 1_000_000 && music.length < 4_000_000, `лёгкий трек ${music.length}`);
+  assert.ok(
+    music.indexOf('moov') > 0 && music.indexOf('moov') < music.indexOf('mdat'),
+    'moov-атом в начале файла, чтобы браузер быстрее начинал воспроизведение',
+  );
+  assert.equal(CAKE_SOUND_LS_KEY, 'ttr:cake-sound:v2');
+  assert.equal(CAKE_DEFAULT_VOLUME, 0.2);
 
   const dirFiles = readdirSync(join(ROOT, 'assets/easter/cake-game')).sort();
   assert.deepEqual(
@@ -467,9 +471,10 @@ test('торт: разметка, тексты, доступность и под
   assert.match(html, /href="css\/cake\.css\?v=[\w.-]+"/, 'стили мини-игры подключены с версией против старого кэша');
   assert.match(html, /<script[^>]+src="js\/app\.js\?v=[\w.-]+"[^>]*><\/script>/, 'app.js подключён с версией');
   assert.ok(!/\?v=20261227d/.test(html), 'старая версия ассетов не осталась в index.html');
-  assert.ok(html.includes('css/cake.css?v=20261228a'));
-  assert.ok(html.includes('js/app.js?v=20261228a'));
+  assert.ok(html.includes('css/cake.css?v=20261228b'));
+  assert.ok(html.includes('js/app.js?v=20261228b'));
   assert.ok(!/\?v=20261227[defg]/.test(html), 'старые версии d/e/f/g не должны оставаться в index.html');
+  assert.ok(!/\?v=20261228a/.test(html), 'версия 20261228a заменена на 20261228b');
 
   const mainEnd = html.indexOf('</main>');
   const footer = html.indexOf('<footer');
@@ -553,7 +558,7 @@ test('торт: разметка, тексты, доступность и под
   assert.ok(!/<audio[^>]+src=/i.test(modalBlock), 'трек подключается лениво из JS');
   assert.match(modalBlock, /<input id="cakeVolume"[^>]*type="range"[^>]*min="0"[^>]*max="100"/, 'есть ползунок громкости 0–100%');
   assert.match(modalBlock, /<label[^>]*for="cakeVolume"[^>]*>Громкость<\/label>/, 'у ползунка есть видимая подпись');
-  assert.ok(modalBlock.includes('id="cakeVolumeValue"') && modalBlock.includes('45%'), 'громкость показывает проценты');
+  assert.ok(modalBlock.includes('id="cakeVolumeValue"') && modalBlock.includes('20%'), 'громкость показывает проценты');
   assert.ok(modalBlock.includes('role="status"'), 'результат игры озвучивается скринридером');
   assert.ok(!/пасхалка\/|пасхалки\//i.test(html), 'исходная папка пасхалка не используется сайтом');
 });
@@ -575,6 +580,14 @@ test('торт: логика и стили — без внешних запро�
   assert.match(css, /\.cake-volume-range\s*\{[^}]*accent-color:\s*#ffd166/, 'ползунок громкости оформлен в стиле мини-игры');
   assert.ok(js.includes("targetTag === 'input'") && js.includes("targetTag === 'textarea'"), 'стрелки на ползунке не уводят персонажа');
   assert.ok(js.includes('debugAudio') && js.includes('volumeInput'), 'отладка показывает состояние музыки и громкости');
+  const sfxNames = ['chomp', 'crunch', 'power', 'treat', 'ghost', 'hit', 'dying', 'respawn', 'powerEnd', 'powerWarn', 'start', 'win', 'lost', 'pause', 'resume', 'ghostBack'];
+  for (const name of sfxNames) {
+    assert.ok(js.includes(`name === '${name}'`), `звуковой эффект ${name} есть в синтезаторе`);
+  }
+  assert.ok(js.includes('createBufferSource') && js.includes('createBiquadFilter'), 'эффекты используют шумовой слой, а не только пищалки');
+  assert.ok(js.includes("sfx.play('ghost', { pitch:") && js.includes('combo - 1'), 'звук съеденной тени повышается с комбо');
+  assert.ok(js.includes("sfx.play('dying')") && js.includes("sfx.play('ghostBack')") && js.includes("sfx.play('powerWarn')"), 'новые эффекты подключены к событиям игры');
+  assert.ok(js.includes('get stats()') && js.includes('sfx: sfx.stats'), 'отладка считает проигранные эффекты');
   assert.ok(js.includes('prefers-reduced-motion: reduce'), 'учитывается уменьшение движения');
   assert.ok(js.includes('KEY_DIRS') && js.includes("ц: 'up'") && js.includes("ф: 'left'"), 'WASD работает и в русской раскладке');
   assert.ok(js.includes('pointerdown') && js.includes('pointerup'), 'свайпы по полю');
@@ -648,4 +661,5 @@ test('торт: README описывает третью пасхалку, мин�
   assert.ok(/Web Audio/i.test(readme), 'README честно говорит о локальном синтезе звука');
   assert.ok(readme.includes('music.m4a') && /фоновая музыка|фоновый трек/i.test(readme), 'README описывает фоновую музыку');
   assert.ok(/громкост/i.test(readme) && /localStorage/i.test(readme), 'README описывает настройку громкости и её сохранение');
+  assert.ok(/предупреждени/i.test(readme) && /комбо|возврат тени/i.test(readme), 'README перечисляет звуковые эффекты');
 });
