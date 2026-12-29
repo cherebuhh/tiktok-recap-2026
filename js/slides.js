@@ -167,27 +167,46 @@ function slideFirstLast(s) {
   };
 }
 
+function estimatedMonthIdxs(s) {
+  return Array.isArray(s.monthlyEstimated) ? s.monthlyEstimated.map((e, i) => (e ? i : -1)).filter((i) => i >= 0) : [];
+}
+
+/** [0,1,2] -> "Январь–март" */
+function monthRangeLabel(indices, lower = false) {
+  const first = MONTHS_NOM[indices[0]];
+  const head = lower ? first.toLowerCase() : first;
+  if (indices.length === 1) return head;
+  return `${head}–${MONTHS_NOM[indices[indices.length - 1]].toLowerCase()}`;
+}
+
 function slideMonths(s) {
-  const max = Math.max(...s.monthly, 1);
-  const bars = s.monthly
+  const values = Array.isArray(s.monthlyChart) ? s.monthlyChart : s.monthly;
+  const estimated = Array.isArray(s.monthlyEstimated) ? s.monthlyEstimated : [];
+  const estIdx = estimatedMonthIdxs(s);
+  const max = Math.max(...values, 1);
+  const bars = values
     .map((v, i) => {
       const h = Math.max(4, Math.round((v / max) * 100));
       const peak = i === s.peakMonth;
-      return `<div class="mbar ${peak ? 'peak' : ''}" title="${MONTHS_NOM[i]} — ${pluralize(v, ['видео', 'видео', 'видео'])}">
-        <span class="mbar-val">${peak ? compact(v) : ''}</span>
+      const est = !!estimated[i];
+      const cls = ['mbar', peak ? 'peak' : '', est ? 'est' : ''].filter(Boolean).join(' ');
+      const title = `${MONTHS_NOM[i]} — ${est ? '≈ ' : ''}${pluralize(v, ['видео', 'видео', 'видео'])}${est ? ' (оценка)' : ''}`;
+      return `<div class="${cls}" title="${title}">
+        <span class="mbar-val">${peak ? `${est ? '≈' : ''}${compact(v)}` : ''}</span>
         <i style="--h:${h}%;--d:${i * 45}ms"></i>
         <span class="mbar-lbl">${MONTHS_SHORT[i]}</span>
       </div>`;
     })
     .join('');
   const quietV = s.monthly[s.quietMonth];
+  const quietNote = estIdx.length ? ' · без неполных месяцев' : '';
   return {
     id: 'months',
     accent: ACC.pinkOrange,
     html: `<div class="slide-inner">
       <p class="eyebrow reveal" style="--i:0">Динамика</p>
       <h2 class="slide-title reveal" style="--i:1">Твой год <span class="grad">по месяцам</span></h2>
-      <div class="months-chart reveal" style="--i:2" role="img" aria-label="График просмотров по месяцам: пик в ${MONTHS_GEN[s.peakMonth]}">${bars}</div>
+      <div class="months-chart reveal" style="--i:2" role="img" aria-label="График просмотров по месяцам: пик в ${MONTHS_GEN[s.peakMonth]}${estIdx.length ? '; заштрихованные столбики — оценка' : ''}">${bars}</div>
       <div class="callout-row reveal" style="--i:3">
         <div class="callout callout--hot">
           <span class="callout-lbl">🔥 Пик года</span>
@@ -197,9 +216,10 @@ function slideMonths(s) {
         <div class="callout">
           <span class="callout-lbl">😴 Самый тихий</span>
           <b>${MONTHS_NOM[s.quietMonth]}</b>
-          <span>${pluralize(quietV, ['видео', 'видео', 'видео'])}</span>
+          <span>${pluralize(quietV, ['видео', 'видео', 'видео'])}${quietNote}</span>
         </div>
       </div>
+      ${estIdx.length ? `<p class="months-note reveal" style="--i:4"><b>${monthRangeLabel(estIdx)}</b> — оценка по среднему темпу просмотров: полных данных в выгрузке TikTok за эти месяцы нет (история хранится около 180 дней).</p>` : ''}
     </div>`,
   };
 }
@@ -610,6 +630,14 @@ export function buildSlides(s, opts = {}) {
   const slides = [];
 
   // 1. Интро
+  const estIdx = estimatedMonthIdxs(s);
+  const introWarning = !demo
+    ? `<p class="intro-note reveal" style="--i:5"><span aria-hidden="true">⚠️</span> ${
+        estIdx.length
+          ? `TikTok хранит историю просмотров около 180 дней, поэтому ${monthRangeLabel(estIdx, true)} на графике — приблизительная оценка, а итоги года могут быть неполными и неточными.`
+          : 'Данные из экспорта TikTok могут быть неполными и неточными: история просмотров хранится ограниченное время, а часть показателей рассчитана приблизительно.'
+      }</p>`
+    : '';
   slides.push({
     id: 'intro',
     accent: ACC.cyanPink,
@@ -620,7 +648,8 @@ export function buildSlides(s, opts = {}) {
       <h1 class="intro-title reveal" style="--i:2">Твой год<br>в&nbsp;TikTok</h1>
       <p class="intro-user reveal" style="--i:3">${username ? `@${esc(username)}` : 'Твои личные итоги'}</p>
       <p class="intro-range reveal" style="--i:4">${formatDateRange(s.firstWatch.at, s.lastWatch.at)}</p>
-      <div class="intro-hint reveal" style="--i:5"><span>Листай вперёд</span><span class="hint-arrow" aria-hidden="true">→</span></div>
+      ${introWarning}
+      <div class="intro-hint reveal" style="--i:${introWarning ? 6 : 5}"><span>Листай вперёд</span><span class="hint-arrow" aria-hidden="true">→</span></div>
     </div>`,
   });
 

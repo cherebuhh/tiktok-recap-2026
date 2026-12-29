@@ -396,7 +396,35 @@ export function computeStats(ds, year) {
   const peakMonth = argmax(monthly);
   const peakWeekday = argmax(weekday);
   const peakHour = argmax(hourly);
-  const quietMonth = monthly.indexOf(Math.min(...monthly));
+
+  // TikTok отдаёт историю просмотров только за последние ~180 дней. Месяцы до первого
+  // просмотра (и неполный первый месяц) оцениваем по среднему темпу за известный период
+  // и показываем отдельно, не подменяя реальные данные в monthly.
+  const firstMonth = firstWatch.at.getMonth();
+  const firstMonthPartial = firstWatch.at.getDate() > 1;
+  const lastMonth = lastWatch.at.getMonth();
+  const daysInMonth = (m) => new Date(year, m + 1, 0).getDate();
+  const estimateEarlier = spanDays >= 30 && total > 0;
+  const monthlyEstimated = monthly.map(
+    (_, m) => estimateEarlier && (m < firstMonth || (m === firstMonth && firstMonthPartial)),
+  );
+  const monthlyChart = monthly.map((v, m) =>
+    monthlyEstimated[m] ? Math.max(1, Math.round(avgPerDay * daysInMonth(m))) : v,
+  );
+
+  // Полные месяцы — те, что целиком покрыты историей (без неполных граничных месяцев).
+  const fullMonths = [];
+  for (let m = firstMonth; m <= lastMonth; m++) {
+    const startFull = m > firstMonth || !firstMonthPartial;
+    const endFull = m < lastMonth || lastWatch.at.getDate() === daysInMonth(m);
+    if (startFull && endFull) fullMonths.push(m);
+  }
+  // «Самый тихий» ищем среди полных месяцев, а если их нет — среди месяцев с просмотрами:
+  // пустые месяцы вне выгрузки не должны становиться «самым тихим месяцем».
+  const quietPool = fullMonths.length
+    ? fullMonths
+    : monthly.map((v, m) => (v > 0 ? m : -1)).filter((m) => m >= 0);
+  const quietMonth = quietPool.reduce((best, m) => (monthly[m] < monthly[best] ? m : best), quietPool[0] ?? 0);
 
   // Дни: пик и серия
   const dayList = [...dayCounts.entries()]
@@ -573,6 +601,8 @@ export function computeStats(ds, year) {
     firstWatch,
     lastWatch,
     monthly,
+    monthlyChart,
+    monthlyEstimated,
     weekday,
     hourly,
     peakMonth,

@@ -90,7 +90,9 @@ test('computeStats: базовые метрики, фильтр по году и
   assert.equal(s.monthly[0], 6);
   assert.equal(s.monthly[1], 1);
   assert.equal(s.peakMonth, 0);
-  assert.equal(s.quietMonth, 2);
+  assert.equal(s.quietMonth, 1, 'самый тихий — февраль среди месяцев с данными, а не пустой март');
+  assert.ok(s.monthlyEstimated.every((e) => e === false), 'на коротком отрывке месяцы не достраиваются');
+  assert.deepEqual(s.monthlyChart, s.monthly);
   assert.equal(s.hourly[21], 3);
   assert.equal(s.peakHour, 21);
   assert.equal(s.nightCount, 1);
@@ -203,6 +205,41 @@ test('computeStats: лайки, поиски, комментарии, шарин
   assert.ok(s.archetype && typeof s.archetype.title === 'string');
   assert.equal(s.archetype.chips.length, 3);
   assert.ok(s.archetype.chips.every((c) => typeof c === 'string' && c.length > 0));
+});
+
+test('computeStats: оценивает ранние месяцы по среднему темпу, не трогая реальные данные', () => {
+  const watches = [];
+  const add = (y, mo, d, n, idBase) => {
+    for (let i = 0; i < n; i++) watches.push(w(y, mo, d, 12, i, link('anna', `${idBase}${i}`)));
+  };
+  add(2026, 7, 16, 4, '720000000000000000');
+  add(2026, 8, 10, 5, '720000000000000010');
+  add(2026, 9, 10, 10, '720000000000000020');
+  add(2026, 10, 10, 3, '720000000000000040');
+  add(2026, 11, 10, 6, '720000000000000050');
+  add(2026, 12, 20, 2, '720000000000000060');
+  const ds = parseExport([{ name: 'video_browsing_history.json', text: JSON.stringify(watches) }]);
+  const s = computeStats(ds, 2026);
+
+  assert.equal(s.total, 30);
+  assert.deepEqual(s.monthly.slice(0, 7), [0, 0, 0, 0, 0, 0, 4]);
+  assert.deepEqual(s.monthlyEstimated, [true, true, true, true, true, true, true, false, false, false, false, false]);
+  assert.equal(s.monthlyChart[0], Math.max(1, Math.round(s.avgPerDay * 31)));
+  assert.equal(s.monthlyChart[1], Math.max(1, Math.round(s.avgPerDay * 28)));
+  assert.deepEqual(s.monthlyChart.slice(7), s.monthly.slice(7), 'известные месяцы остаются как есть');
+  assert.equal(s.monthly.reduce((a, b) => a + b, 0), 30, 'monthly хранит только реальные просмотры');
+  assert.equal(s.peakMonth, 8, 'пик — реальный сентябрь');
+  assert.equal(s.quietMonth, 9, 'самый тихий — октябрь среди полных месяцев, а не пустой январь');
+
+  // Если история начинается с 1-го числа, первый месяц не оцениваем — только месяцы до него.
+  const aug = [
+    w(2026, 8, 1, 12, 0, link('anna', '7300000000000000001')),
+    w(2026, 9, 15, 12, 0, link('anna', '7300000000000000002')),
+  ];
+  const s2 = computeStats(parseExport([{ name: 'watch.json', text: JSON.stringify(aug) }]), 2026);
+  assert.ok(s2.spanDays >= 30);
+  assert.deepEqual(s2.monthlyEstimated, [true, true, true, true, true, true, true, false, false, false, false, false]);
+  assert.equal(s2.monthlyChart[7], s2.monthly[7]);
 });
 
 test('computeStats возвращает null, если за год нет просмотров', () => {

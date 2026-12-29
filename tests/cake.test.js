@@ -471,10 +471,11 @@ test('торт: разметка, тексты, доступность и под
   assert.match(html, /href="css\/cake\.css\?v=[\w.-]+"/, 'стили мини-игры подключены с версией против старого кэша');
   assert.match(html, /<script[^>]+src="js\/app\.js\?v=[\w.-]+"[^>]*><\/script>/, 'app.js подключён с версией');
   assert.ok(!/\?v=20261227d/.test(html), 'старая версия ассетов не осталась в index.html');
-  assert.ok(html.includes('css/cake.css?v=20261228b'));
-  assert.ok(html.includes('js/app.js?v=20261228b'));
+  assert.ok(html.includes('css/cake.css?v=20261228c'));
+  assert.ok(html.includes('js/app.js?v=20261228c'));
   assert.ok(!/\?v=20261227[defg]/.test(html), 'старые версии d/e/f/g не должны оставаться в index.html');
-  assert.ok(!/\?v=20261228a/.test(html), 'версия 20261228a заменена на 20261228b');
+  assert.ok(!/\?v=20261228a/.test(html), 'версия 20261228a заменена на 20261228c');
+  assert.ok(!/\?v=20261228b/.test(html), 'версия 20261228b заменена на 20261228c');
 
   const mainEnd = html.indexOf('</main>');
   const footer = html.indexOf('<footer');

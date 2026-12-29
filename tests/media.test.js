@@ -126,6 +126,43 @@ test('реальный экспорт: ссылки tiktokv.com не теряю�
   assert.equal(slides[slides.length - 1].id, 'thanks', 'последний слайд — благодарность');
 });
 
+test('slides: ранние месяцы помечаются как оценка, в интро есть предупреждение', () => {
+  const p2 = (n) => String(n).padStart(2, '0');
+  const tt = (d) => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}`;
+  const watches = [];
+  const add = (mo, d, n, idBase) => {
+    for (let i = 0; i < n; i++) {
+      const at = new Date(2026, mo - 1, d, 12, i, 0);
+      watches.push({ Date: tt(at), Link: `https://www.tiktok.com/@anna/video/${idBase}${i}` });
+    }
+  };
+  add(7, 16, 4, '740000000000000000');
+  add(8, 10, 5, '740000000000000010');
+  add(9, 10, 10, '740000000000000020');
+  add(10, 10, 3, '740000000000000040');
+  add(11, 10, 6, '740000000000000050');
+  add(12, 20, 2, '740000000000000060');
+  const stats = computeStats(parseExport([{ name: 'video_browsing_history.json', text: JSON.stringify(watches) }]), 2026);
+  const slides = buildSlides(stats, { demo: false, username: 'tester' });
+  const byId = Object.fromEntries(slides.map((s) => [s.id, s]));
+
+  const intro = byId.intro.html;
+  assert.ok(intro.includes('class="intro-note'), 'в начале recap есть предупреждение');
+  assert.ok(intro.includes('январь–июль') && intro.includes('приблизительная оценка'), 'предупреждение называет оценённые месяцы');
+
+  const months = byId.months.html;
+  assert.equal((months.match(/class="mbar est"/g) || []).length, 7, 'январь–июль — оценка');
+  assert.ok(months.includes('≈ ') && months.includes('(оценка)'), 'подсказка у оценённых столбиков помечена как оценка');
+  assert.ok(months.includes('<b>Январь–июль</b> — оценка'), 'под графиком есть пояснение про оценку');
+  assert.ok(months.includes('без неполных месяцев'), 'самый тихий месяц считается без оценённых и неполных');
+
+  // В демо данные с 1 января — оценок нет, и демо-интро без предупреждения.
+  const demoSlides = Object.fromEntries(buildSlides(demoStats(), { demo: true, username: 'demo' }).map((s) => [s.id, s]));
+  assert.equal(demoSlides.intro.html.includes('intro-note'), false);
+  assert.equal(demoSlides.months.html.includes('mbar est'), false);
+  assert.equal(demoSlides.months.html.includes('months-note'), false);
+});
+
 test('слайд благодарности ведёт на Telegram-канал автора', () => {
   const slides = buildSlides(demoStats(), { demo: false, username: 'demo' });
   const last = slides[slides.length - 1];
